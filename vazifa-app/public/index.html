@@ -21,14 +21,15 @@
       <div><label for="firstName">Ism</label><input id="firstName" name="firstName" autocomplete="given-name" required></div>
     </div>
 
-    <label for="images">Rasm(lar) — 5 tagacha, har biri 10 MB gacha</label>
+    <label for="images">Rasm(lar) — 5 tagacha, har biri <span id="maxmb">100</span> MB gacha</label>
     <div id="drop" class="drop" tabindex="0" role="button">
       <strong>Rasm tanlash</strong> yoki shu yerga tashlang
-      <div class="mute">JPG, PNG, WEBP</div>
+      <div class="mute">Galereyadan yoki kameradan: JPG, PNG, HEIC va boshqa rasmlar</div>
     </div>
-    <input id="images" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple class="hidden">
+    <input id="images" type="file" accept="image/*,.heic,.heif" multiple class="hidden">
     <div id="thumbs" class="thumbs"></div>
 
+    <div id="prog" class="prog hidden"><div id="bar"></div><span id="ptext"></span></div>
     <button id="send" class="full" type="submit">Yuborish</button>
     <div id="msg" class="msg hidden"></div>
   </form>
@@ -61,10 +62,47 @@
   $('code').addEventListener('input', () => { clearTimeout(t); t = setTimeout(checkCode, 350); });
   if (p) checkCode();
 
+  let maxMb = 100;
+  fetch('/api/config').then((r) => r.json()).then((d) => { maxMb = d.maxMb; $('maxmb').textContent = maxMb; }).catch(() => {});
+  const IMG = /\.(jpe?g|png|webp|gif|heic|heif|bmp|tiff?|avif)$/i;
+  const mb = (b) => (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + ' MB';
   function addFiles(list) {
-    for (const f of list) if (/^image\//.test(f.type) && files.length < 5) files.push(f);
+    const bad = [];
+    for (const f of list) {
+      if (!(/^image\//.test(f.type) || IMG.test(f.name))) { bad.push(`"${f.name}" rasm emas`); continue; }
+      if (f.size > maxMb * 1048576) { bad.push(`"${f.name}" ${mb(f.size)} — ${maxMb} MB dan katta`); continue; }
+      if (files.length >= 5) { bad.push('5 tadan ko\'p rasm bo\'lmaydi'); break; }
+      files.push(f);
+    }
+    renderThumbs();
+    if (bad.length) show(bad.join('. ')); else $('msg').className = 'msg hidden';
+  }
+  function renderThumbs() {
     $('thumbs').innerHTML = '';
-    files.forEach((f) => { const i = new Image(); i.src = URL.createObjectURL(f); i.alt = f.name; $('thumbs').appendChild(i); });
+    files.forEach((f, i) => {
+      const box = document.createElement('div'); box.className = 'th';
+      const img = new Image(); img.src = URL.createObjectURL(f); img.alt = f.name;
+      img.onerror = () => { img.replaceWith(Object.assign(document.createElement('div'), { className: 'ph', textContent: '🖼' })); };
+      const x = Object.assign(document.createElement('button'), { type: 'button', className: 'rm', textContent: '×', title: 'Olib tashlash' });
+      x.addEventListener('click', () => { files.splice(i, 1); renderThumbs(); });
+      const sz = Object.assign(document.createElement('span'), { className: 'sz', textContent: mb(f.size) });
+      box.append(img, x, sz); $('thumbs').appendChild(box);
+    });
+  }
+  function send(fd) {
+    return new Promise((resolve, reject) => {
+      const x = new XMLHttpRequest();
+      x.open('POST', '/api/submit');
+      x.upload.onprogress = (e) => {
+        if (!e.lengthComputable) return;
+        const pct = Math.round((e.loaded / e.total) * 100);
+        $('bar').style.width = pct + '%';
+        $('ptext').textContent = `${pct}% · ${mb(e.loaded)} / ${mb(e.total)}`;
+      };
+      x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch {} x.status < 300 ? resolve(d) : reject(new Error(d.error || 'Xatolik yuz berdi')); };
+      x.onerror = () => reject(new Error('Internet aloqasi uzildi. Qayta urinib ko\'ring'));
+      x.send(fd);
+    });
   }
   const drop = $('drop');
   drop.addEventListener('click', () => $('images').click());
@@ -84,15 +122,14 @@
     fd.append('code', code); fd.append('firstName', fn); fd.append('lastName', ln);
     files.forEach((f) => fd.append('images', f));
     $('send').disabled = true; $('send').textContent = 'Yuborilmoqda…';
+    $('msg').className = 'msg hidden'; $('bar').style.width = '0'; $('ptext').textContent = '0%'; $('prog').classList.remove('hidden');
     try {
-      const r = await fetch('/api/submit', { method: 'POST', body: fd });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error || 'Xatolik yuz berdi');
+      await send(fd);
       try { localStorage.setItem('fn', fn); localStorage.setItem('ln', ln); } catch {}
       $('doneText').textContent = `${ln} ${fn}, "${code.toUpperCase()}" kodi bo'yicha ${files.length} ta rasm yuborildi.`;
       $('f').classList.add('hidden'); $('done').classList.remove('hidden');
     } catch (err) { show(err.message); }
-    finally { $('send').disabled = false; $('send').textContent = 'Yuborish'; }
+    finally { $('send').disabled = false; $('send').textContent = 'Yuborish'; $('prog').classList.add('hidden'); }
   });
 
   $('again').addEventListener('click', () => {

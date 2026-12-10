@@ -44,14 +44,27 @@ function requireAdmin(req, res, next) {
 }
 
 // ---------- Yuklash ----------
-const ALLOWED = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif' };
+// Har qanday oddiy rasm fayli: telefon (HEIC) va kamera formatlari ham.
+const MAX_MB = Number(process.env.MAX_MB) || 100;
+const IMAGE_EXT = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif', '.bmp', '.tif', '.tiff', '.avif'];
+function imageExt(file) {
+  const ext = path.extname(file.originalname || '').toLowerCase();
+  if (IMAGE_EXT.includes(ext)) return ext === '.jpeg' ? '.jpg' : ext;
+  const fromMime = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif', 'image/heic': '.heic', 'image/heif': '.heif', 'image/bmp': '.bmp', 'image/tiff': '.tif', 'image/avif': '.avif' };
+  return fromMime[file.mimetype] || null;
+}
 const upload = multer({
   storage: multer.diskStorage({
     destination: UPLOAD_DIR,
-    filename: (req, file, cb) => cb(null, crypto.randomUUID() + ALLOWED[file.mimetype]),
+    filename: (req, file, cb) => cb(null, crypto.randomUUID() + imageExt(file)),
   }),
-  limits: { fileSize: 10 * 1024 * 1024, files: 5 },
-  fileFilter: (req, file, cb) => cb(null, Boolean(ALLOWED[file.mimetype])),
+  limits: { fileSize: MAX_MB * 1024 * 1024, files: 5 },
+  fileFilter: (req, file, cb) => {
+    if (imageExt(file)) return cb(null, true);
+    const e = new Error(`"${file.originalname}" rasm emas. Faqat rasm fayllarini (JPG, PNG, HEIC…) yuklang`);
+    e.code = 'NOT_IMAGE';
+    cb(e);
+  },
 });
 
 const app = express();
@@ -59,6 +72,8 @@ app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
 // O'quvchi: kodni tekshirish (vazifa nomini ko'rsatish uchun)
+app.get('/api/config', (req, res) => res.json({ maxMb: MAX_MB }));
+
 app.get('/api/code/:code', (req, res) => {
   const c = db.codes.find((x) => x.code === norm(req.params.code));
   if (!c || !c.active) return res.status(404).json({ error: 'Bunday kod topilmadi yoki yopilgan' });
@@ -73,14 +88,19 @@ app.post('/api/submit', (req, res) => {
       files.forEach((f) => fs.unlink(f.path, () => {}));
       res.status(status).json({ error: msg });
     };
-    if (err) return fail(400, err.code === 'LIMIT_FILE_SIZE' ? 'Rasm 10 MB dan katta bo\'lmasin' : 'Yuklashda xato: ' + err.message);
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') return fail(413, `Har bir rasm ${MAX_MB} MB dan katta bo'lmasin`);
+      if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') return fail(400, '5 tadan ko\'p rasm yuborib bo\'lmaydi');
+      if (err.code === 'NOT_IMAGE') return fail(400, err.message);
+      return fail(400, 'Yuklashda xato: ' + err.message);
+    }
     const code = norm(req.body.code);
     const firstName = clean(req.body.firstName);
     const lastName = clean(req.body.lastName);
     const c = db.codes.find((x) => x.code === code);
     if (!c || !c.active) return fail(400, 'Kod noto\'g\'ri yoki vazifa yopilgan');
     if (!firstName || !lastName) return fail(400, 'Ism va familiyani kiriting');
-    if (!files.length) return fail(400, 'Kamida bitta rasm (JPG, PNG, WEBP) joylang');
+    if (!files.length) return fail(400, 'Kamida bitta rasm joylang');
     const sub = {
       id: crypto.randomUUID(),
       code,

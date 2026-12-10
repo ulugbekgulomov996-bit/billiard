@@ -116,7 +116,9 @@
         <td class="t"><b>${esc(s.code)}</b></td>
         <td>${esc(s.lastName)} ${esc(s.firstName)}</td>
         <td class="t">${esc(new Date(s.createdAt).toLocaleString('uz-UZ', { dateStyle: 'short', timeStyle: 'short' }))}</td>
-        <td>${s.images.map((f) => `<img src="/uploads/${encodeURIComponent(f)}" alt="rasm" loading="lazy">`).join('')}</td>
+        <td>${s.images.map((f) => /\.(heic|heif|tiff?)$/i.test(f)
+          ? `<a class="file" href="/uploads/${encodeURIComponent(f)}" download>${esc(f.split('.').pop().toUpperCase())}<br>yuklab olish</a>`
+          : `<img src="/uploads/${encodeURIComponent(f)}" alt="rasm" loading="lazy">`).join('')}</td>
         <td><input class="g" data-f="grade" value="${esc(s.grade)}" placeholder="—" aria-label="Baho"></td>
         <td><input data-f="comment" value="${esc(s.comment)}" placeholder="Izoh" aria-label="Izoh"></td>
         <td><button class="danger" data-del title="O'chirish">O'chirish</button></td>
