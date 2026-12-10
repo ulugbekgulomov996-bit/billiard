@@ -1,0 +1,229 @@
+// Vazifa qabul qilish ilovasi: o'quvchi kod + ism/familiya + rasm yuboradi,
+// admin hammasini ko'radi va Excel faylga yuklab oladi.
+const express = require('express');
+const multer = require('multer');
+const ExcelJS = require('exceljs');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
+const PORT = process.env.PORT || 3000;
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
+const DB_FILE = path.join(DATA_DIR, 'db.json');
+const SECRET = crypto.createHash('sha256').update('vazifa:' + ADMIN_PASSWORD).digest();
+
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+// ---------- Oddiy JSON baza ----------
+let db = { codes: [], submissions: [] };
+if (fs.existsSync(DB_FILE)) db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+function save() {
+  const tmp = DB_FILE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
+  fs.renameSync(tmp, DB_FILE);
+}
+const norm = (s) => String(s || '').trim().toUpperCase();
+const clean = (s, max = 80) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, max);
+
+// ---------- Admin sessiya (imzolangan cookie) ----------
+function sign(v) { return crypto.createHmac('sha256', SECRET).update(v).digest('hex'); }
+function makeToken() { const exp = String(Date.now() + 7 * 864e5); return exp + '.' + sign(exp); }
+function isAdmin(req) {
+  const m = /(?:^|;\s*)admin=([^;]+)/.exec(req.headers.cookie || '');
+  if (!m) return false;
+  const [exp, sig] = decodeURIComponent(m[1]).split('.');
+  if (!exp || !sig || Number(exp) < Date.now()) return false;
+  const good = sign(exp);
+  return sig.length === good.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(good));
+}
+function requireAdmin(req, res, next) {
+  if (isAdmin(req)) return next();
+  res.status(401).json({ error: 'Admin sifatida kiring' });
+}
+
+// ---------- Yuklash ----------
+const ALLOWED = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif' };
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: UPLOAD_DIR,
+    filename: (req, file, cb) => cb(null, crypto.randomUUID() + ALLOWED[file.mimetype]),
+  }),
+  limits: { fileSize: 10 * 1024 * 1024, files: 5 },
+  fileFilter: (req, file, cb) => cb(null, Boolean(ALLOWED[file.mimetype])),
+});
+
+const app = express();
+app.use(express.json());
+app.use(express.static(path.join(__dirname, 'public')));
+
+// O'quvchi: kodni tekshirish (vazifa nomini ko'rsatish uchun)
+app.get('/api/code/:code', (req, res) => {
+  const c = db.codes.find((x) => x.code === norm(req.params.code));
+  if (!c || !c.active) return res.status(404).json({ error: 'Bunday kod topilmadi yoki yopilgan' });
+  res.json({ code: c.code, title: c.title });
+});
+
+// O'quvchi: vazifa yuborish
+app.post('/api/submit', (req, res) => {
+  upload.array('images', 5)(req, res, (err) => {
+    const files = req.files || [];
+    const fail = (status, msg) => {
+      files.forEach((f) => fs.unlink(f.path, () => {}));
+      res.status(status).json({ error: msg });
+    };
+    if (err) return fail(400, err.code === 'LIMIT_FILE_SIZE' ? 'Rasm 10 MB dan katta bo\'lmasin' : 'Yuklashda xato: ' + err.message);
+    const code = norm(req.body.code);
+    const firstName = clean(req.body.firstName);
+    const lastName = clean(req.body.lastName);
+    const c = db.codes.find((x) => x.code === code);
+    if (!c || !c.active) return fail(400, 'Kod noto\'g\'ri yoki vazifa yopilgan');
+    if (!firstName || !lastName) return fail(400, 'Ism va familiyani kiriting');
+    if (!files.length) return fail(400, 'Kamida bitta rasm (JPG, PNG, WEBP) joylang');
+    const sub = {
+      id: crypto.randomUUID(),
+      code,
+      firstName,
+      lastName,
+      images: files.map((f) => f.filename),
+      createdAt: new Date().toISOString(),
+      grade: '',
+      comment: '',
+    };
+    db.submissions.push(sub);
+    save();
+    res.json({ ok: true, id: sub.id });
+  });
+});
+
+// ---------- Admin ----------
+app.post('/api/admin/login', (req, res) => {
+  const p = String(req.body.password || '');
+  const ok = p.length === ADMIN_PASSWORD.length && crypto.timingSafeEqual(Buffer.from(p), Buffer.from(ADMIN_PASSWORD));
+  if (!ok) return res.status(401).json({ error: 'Parol noto\'g\'ri' });
+  res.setHeader('Set-Cookie', `admin=${encodeURIComponent(makeToken())}; HttpOnly; Path=/; SameSite=Lax; Max-Age=604800`);
+  res.json({ ok: true });
+});
+app.post('/api/admin/logout', (req, res) => {
+  res.setHeader('Set-Cookie', 'admin=; HttpOnly; Path=/; Max-Age=0');
+  res.json({ ok: true });
+});
+app.get('/api/admin/me', (req, res) => res.json({ admin: isAdmin(req) }));
+
+// Rasmlar faqat adminga ko'rinadi
+app.get('/uploads/:file', requireAdmin, (req, res) => {
+  const f = path.basename(req.params.file);
+  res.sendFile(path.join(UPLOAD_DIR, f), (e) => e && res.status(404).end());
+});
+
+app.get('/api/admin/codes', requireAdmin, (req, res) => {
+  res.json(db.codes.map((c) => ({ ...c, count: db.submissions.filter((s) => s.code === c.code).length })));
+});
+app.post('/api/admin/codes', requireAdmin, (req, res) => {
+  let code = norm(req.body.code).replace(/[^A-Z0-9-]/g, '').slice(0, 20);
+  if (!code) code = crypto.randomBytes(3).toString('hex').toUpperCase();
+  if (db.codes.some((c) => c.code === code)) return res.status(400).json({ error: 'Bu kod allaqachon bor' });
+  const c = { code, title: clean(req.body.title, 120) || 'Vazifa', active: true, createdAt: new Date().toISOString() };
+  db.codes.push(c);
+  save();
+  res.json(c);
+});
+app.patch('/api/admin/codes/:code', requireAdmin, (req, res) => {
+  const c = db.codes.find((x) => x.code === norm(req.params.code));
+  if (!c) return res.status(404).json({ error: 'Topilmadi' });
+  if (typeof req.body.active === 'boolean') c.active = req.body.active;
+  if (req.body.title !== undefined) c.title = clean(req.body.title, 120) || c.title;
+  save();
+  res.json(c);
+});
+
+app.get('/api/admin/submissions', requireAdmin, (req, res) => {
+  res.json(db.submissions.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+});
+app.patch('/api/admin/submissions/:id', requireAdmin, (req, res) => {
+  const s = db.submissions.find((x) => x.id === req.params.id);
+  if (!s) return res.status(404).json({ error: 'Topilmadi' });
+  if (req.body.grade !== undefined) s.grade = clean(req.body.grade, 10);
+  if (req.body.comment !== undefined) s.comment = clean(req.body.comment, 300);
+  save();
+  res.json(s);
+});
+app.delete('/api/admin/submissions/:id', requireAdmin, (req, res) => {
+  const i = db.submissions.findIndex((x) => x.id === req.params.id);
+  if (i < 0) return res.status(404).json({ error: 'Topilmadi' });
+  const [s] = db.submissions.splice(i, 1);
+  s.images.forEach((f) => fs.unlink(path.join(UPLOAD_DIR, f), () => {}));
+  save();
+  res.json({ ok: true });
+});
+
+// Excel eksport: ?code=ABC bo'lsa faqat shu vazifa
+app.get('/api/admin/export.xlsx', requireAdmin, async (req, res) => {
+  const filter = norm(req.query.code);
+  const withImages = req.query.images !== '0';
+  const subs = db.submissions
+    .filter((s) => !filter || s.code === filter)
+    .sort((a, b) => a.code.localeCompare(b.code) || a.lastName.localeCompare(b.lastName) || a.createdAt.localeCompare(b.createdAt));
+  const titles = Object.fromEntries(db.codes.map((c) => [c.code, c.title]));
+  const base = `${req.protocol}://${req.get('host')}`;
+
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Topshiriqlar');
+  ws.columns = [
+    { header: '№', key: 'n', width: 5 },
+    { header: 'Kod', key: 'code', width: 12 },
+    { header: 'Vazifa', key: 'title', width: 28 },
+    { header: 'Familiya', key: 'lastName', width: 18 },
+    { header: 'Ism', key: 'firstName', width: 16 },
+    { header: 'Yuborilgan vaqt', key: 'time', width: 20 },
+    { header: 'Rasmlar soni', key: 'cnt', width: 12 },
+    { header: 'Baho', key: 'grade', width: 8 },
+    { header: 'Izoh', key: 'comment', width: 30 },
+    { header: 'Rasm havolasi', key: 'link', width: 22 },
+    ...(withImages ? [{ header: 'Rasm', key: 'img', width: 18 }] : []),
+  ];
+  ws.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+  ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F5F4A' } };
+  ws.views = [{ state: 'frozen', ySplit: 1 }];
+
+  subs.forEach((s, i) => {
+    const d = new Date(s.createdAt);
+    const row = ws.addRow({
+      n: i + 1,
+      code: s.code,
+      title: titles[s.code] || '',
+      lastName: s.lastName,
+      firstName: s.firstName,
+      time: d.toLocaleString('uz-UZ', { timeZone: process.env.TZ || 'Asia/Tashkent' }),
+      cnt: s.images.length,
+      grade: s.grade,
+      comment: s.comment,
+      link: s.images.length ? { text: 'Ochish', hyperlink: `${base}/uploads/${s.images[0]}` } : '',
+    });
+    row.alignment = { vertical: 'middle', wrapText: true };
+    if (withImages && s.images[0]) {
+      const ext = path.extname(s.images[0]).slice(1).replace('jpg', 'jpeg');
+      const file = path.join(UPLOAD_DIR, s.images[0]);
+      if (['jpeg', 'png', 'gif'].includes(ext) && fs.existsSync(file)) {
+        row.height = 80;
+        const id = wb.addImage({ filename: file, extension: ext });
+        ws.addImage(id, { tl: { col: 10.1, row: row.number - 1 + 0.1 }, ext: { width: 110, height: 100 } });
+      }
+    }
+  });
+  ws.autoFilter = { from: 'A1', to: { row: 1, column: ws.columns.length } };
+
+  const name = `vazifalar${filter ? '-' + filter : ''}-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+  await wb.xlsx.write(res);
+  res.end();
+});
+
+app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')));
+
+app.listen(PORT, () => {
+  console.log(`Vazifa ilovasi: http://localhost:${PORT}  (admin: /admin)`);
+  if (!process.env.ADMIN_PASSWORD) console.log('DIQQAT: ADMIN_PASSWORD o\'rnatilmagan, vaqtinchalik parol "admin123"');
+});

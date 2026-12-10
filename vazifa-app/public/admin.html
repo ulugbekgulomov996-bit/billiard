@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin — vazifalar</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main id="login" class="wrap hidden">
+  <h1>Admin panel</h1>
+  <form id="lf" class="card">
+    <label for="pw">Parol</label>
+    <input id="pw" type="password" autocomplete="current-password">
+    <button class="full" type="submit">Kirish</button>
+    <div id="lmsg" class="msg err hidden"></div>
+  </form>
+</main>
+
+<main id="app" class="wrap wide hidden">
+  <div class="top">
+    <div><h1>Topshirilgan vazifalar</h1><div class="mute">O'quvchilar sahifasi: <span id="link"></span></div></div>
+    <button id="logout" class="ghost" type="button">Chiqish</button>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Vazifa kodlari</h2>
+      <form id="cf">
+        <label for="ctitle">Vazifa nomi</label>
+        <input id="ctitle" placeholder="Masalan: 1-dars uy vazifasi">
+        <label for="ccode">Kod (bo'sh qoldirsangiz avtomatik)</label>
+        <input id="ccode" class="code-in" placeholder="MAT-01" maxlength="20">
+        <button class="full" type="submit">Kod yaratish</button>
+        <div id="cmsg" class="msg err hidden"></div>
+      </form>
+      <ul id="codes" class="codes"></ul>
+    </section>
+
+    <section class="card">
+      <div class="bar">
+        <div><label for="fcode">Kod bo'yicha</label><select id="fcode"><option value="">Hammasi</option></select></div>
+        <div><label for="q">Qidirish</label><input id="q" placeholder="Ism yoki familiya"></div>
+        <button id="xls" type="button">Excel yuklab olish</button>
+      </div>
+      <div id="stats" class="stats"></div>
+      <div class="scroll">
+        <table class="stack">
+          <thead><tr><th>Kod</th><th>Familiya Ism</th><th>Vaqt</th><th>Rasmlar</th><th>Baho</th><th>Izoh</th><th></th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div id="empty" class="empty hidden">Hali hech kim vazifa yubormagan.</div>
+    </section>
+  </div>
+</main>
+<div id="lb" class="lightbox hidden"><img id="lbimg" alt=""></div>
+
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let codes = [], subs = [];
+  const api = async (url, opt = {}) => {
+    const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opt });
+    if (r.status === 401) { showLogin(); throw new Error('auth'); }
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'Xatolik');
+    return d;
+  };
+  const showLogin = () => { $('app').classList.add('hidden'); $('login').classList.remove('hidden'); $('pw').focus(); };
+  const showApp = () => { $('login').classList.add('hidden'); $('app').classList.remove('hidden'); load(); };
+  $('link').textContent = location.origin + '/';
+
+  $('lf').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const r = await fetch('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: $('pw').value }) });
+    if (r.ok) { $('pw').value = ''; $('lmsg').classList.add('hidden'); showApp(); }
+    else { $('lmsg').textContent = 'Parol noto\'g\'ri'; $('lmsg').classList.remove('hidden'); }
+  });
+  $('logout').addEventListener('click', async () => { await fetch('/api/admin/logout', { method: 'POST' }); showLogin(); });
+
+  async function load() {
+    [codes, subs] = await Promise.all([api('/api/admin/codes'), api('/api/admin/submissions')]);
+    renderCodes(); renderRows();
+  }
+
+  function renderCodes() {
+    const sel = $('fcode'), cur = sel.value;
+    sel.innerHTML = '<option value="">Hammasi</option>' + codes.map((c) => `<option value="${esc(c.code)}">${esc(c.code)} — ${esc(c.title)}</option>`).join('');
+    sel.value = cur;
+    $('codes').innerHTML = codes.length ? codes.slice().reverse().map((c) => `
+      <li><div><b>${esc(c.code)}</b> <span class="pill ${c.active ? '' : 'off'}">${c.active ? 'ochiq' : 'yopiq'}</span>
+        <div class="mute">${esc(c.title)} · ${c.count} ta topshiriq</div></div>
+        <button class="ghost" data-toggle="${esc(c.code)}" data-active="${c.active}">${c.active ? 'Yopish' : 'Ochish'}</button></li>`).join('')
+      : '<li class="mute">Hali kod yo\'q. Yuqorida yarating.</li>';
+  }
+
+  function filtered() {
+    const f = $('fcode').value, q = $('q').value.trim().toLowerCase();
+    return subs.filter((s) => (!f || s.code === f) && (!q || (s.lastName + ' ' + s.firstName).toLowerCase().includes(q)));
+  }
+
+  function renderStats(list) {
+    const people = new Set(list.map((s) => (s.lastName + ' ' + s.firstName).toLowerCase())).size;
+    const graded = list.filter((s) => s.grade).length;
+    $('stats').innerHTML = `<span><b>${list.length}</b>topshiriq</span><span><b>${people}</b>o'quvchi</span><span><b>${graded}</b>baholangan</span>`;
+  }
+
+  function renderRows() {
+    const list = filtered();
+    renderStats(list);
+    $('empty').classList.toggle('hidden', list.length > 0);
+    $('rows').innerHTML = list.map((s) => `
+      <tr data-id="${esc(s.id)}">
+        <td class="t"><b>${esc(s.code)}</b></td>
+        <td>${esc(s.lastName)} ${esc(s.firstName)}</td>
+        <td class="t">${esc(new Date(s.createdAt).toLocaleString('uz-UZ', { dateStyle: 'short', timeStyle: 'short' }))}</td>
+        <td>${s.images.map((f) => `<img src="/uploads/${encodeURIComponent(f)}" alt="rasm" loading="lazy">`).join('')}</td>
+        <td><input class="g" data-f="grade" value="${esc(s.grade)}" placeholder="—" aria-label="Baho"></td>
+        <td><input data-f="comment" value="${esc(s.comment)}" placeholder="Izoh" aria-label="Izoh"></td>
+        <td><button class="danger" data-del title="O'chirish">O'chirish</button></td>
+      </tr>`).join('');
+  }
+
+  $('fcode').addEventListener('change', renderRows);
+  $('q').addEventListener('input', renderRows);
+
+  $('cf').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/admin/codes', { method: 'POST', body: JSON.stringify({ title: $('ctitle').value, code: $('ccode').value }) });
+      $('ctitle').value = ''; $('ccode').value = ''; $('cmsg').classList.add('hidden'); load();
+    } catch (err) { if (err.message !== 'auth') { $('cmsg').textContent = err.message; $('cmsg').classList.remove('hidden'); } }
+  });
+  $('codes').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-toggle]'); if (!b) return;
+    await api('/api/admin/codes/' + encodeURIComponent(b.dataset.toggle), { method: 'PATCH', body: JSON.stringify({ active: b.dataset.active !== 'true' }) });
+    load();
+  });
+
+  $('rows').addEventListener('change', async (e) => {
+    const inp = e.target.closest('[data-f]'); if (!inp) return;
+    const id = inp.closest('tr').dataset.id;
+    const s = await api('/api/admin/submissions/' + id, { method: 'PATCH', body: JSON.stringify({ [inp.dataset.f]: inp.value }) });
+    Object.assign(subs.find((x) => x.id === id), s);
+    inp.style.borderColor = 'var(--green)';
+    renderStats(filtered());
+  });
+  let pendingDel = null;
+  $('rows').addEventListener('click', async (e) => {
+    const img = e.target.closest('img');
+    if (img) { $('lbimg').src = img.src; $('lb').classList.remove('hidden'); return; }
+    const b = e.target.closest('[data-del]'); if (!b) return;
+    const id = b.closest('tr').dataset.id;
+    if (pendingDel !== id) { pendingDel = id; b.textContent = 'Aniqmi?'; return; }
+    await api('/api/admin/submissions/' + id, { method: 'DELETE' });
+    pendingDel = null; load();
+  });
+  $('lb').addEventListener('click', () => $('lb').classList.add('hidden'));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('lb').classList.add('hidden'); });
+
+  $('xls').addEventListener('click', () => {
+    const c = $('fcode').value;
+    location.href = '/api/admin/export.xlsx' + (c ? '?code=' + encodeURIComponent(c) : '');
+  });
+
+  fetch('/api/admin/me').then((r) => r.json()).then((d) => (d.admin ? showApp() : showLogin()));
+}
+</script>
+</body>
+</html>
