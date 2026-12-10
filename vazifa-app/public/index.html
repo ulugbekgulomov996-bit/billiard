@@ -89,6 +89,22 @@
       box.append(img, x, sz); $('thumbs').appendChild(box);
     });
   }
+  // Katta rasmlarni brauzerning o'zida kichraytiradi: yuklash tezroq, xotira tejaladi.
+  // Matn o'qiladigan sifat saqlanadi (uzun tomoni 2400px, JPEG 85%).
+  async function shrink(f) {
+    if (f.size < 1.5 * 1048576 || !/^image\/(jpeg|png|webp|bmp)$/.test(f.type)) return f;
+    try {
+      const bmp = await createImageBitmap(f, { imageOrientation: 'from-image' });
+      const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(bmp, 0, 0, c.width, c.height); bmp.close && bmp.close();
+      const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+      if (!blob || blob.size >= f.size) return f;
+      return new File([blob], f.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+    } catch { return f; }
+  }
   function send(fd) {
     return new Promise((resolve, reject) => {
       const x = new XMLHttpRequest();
@@ -120,8 +136,9 @@
     if (!files.length) return show('Kamida bitta rasm joylang');
     const fd = new FormData();
     fd.append('code', code); fd.append('firstName', fn); fd.append('lastName', ln);
-    files.forEach((f) => fd.append('images', f));
-    $('send').disabled = true; $('send').textContent = 'Yuborilmoqda…';
+    $('send').disabled = true; $('send').textContent = 'Rasm tayyorlanmoqda…';
+    for (const f of files) { const out = await shrink(f); fd.append('images', out, out.name); }
+    $('send').textContent = 'Yuborilmoqda…';
     $('msg').className = 'msg hidden'; $('bar').style.width = '0'; $('ptext').textContent = '0%'; $('prog').classList.remove('hidden');
     try {
       await send(fd);

@@ -28,13 +28,35 @@ Shundan keyin oching: http://localhost:3000 (o'quvchilar) va http://localhost:30
 | `ADMIN_PASSWORD` | Admin paroli (**albatta o'zgartiring**) | `admin123` |
 | `PORT` | Port | `3000` |
 | `MAX_MB` | Bitta rasmning maksimal hajmi (MB) | `100` |
-| `DATA_DIR` | Baza (`db.json`) va rasmlar saqlanadigan papka | `./data` |
+| `DATA_DIR` | Baza (`db.json`) va rasmlar saqlanadigan papka (Supabase bo'lmasa) | `./data` |
+| `SUPABASE_URL` | Supabase loyiha manzili (bepul saqlash uchun) | — |
+| `SUPABASE_SERVICE_KEY` | Supabase **secret / service_role** kaliti | — |
+| `SUPABASE_BUCKET` | Rasmlar saqlanadigan bucket nomi (server o'zi yaratadi) | `vazifa` |
 
-## Internetga chiqarish (o'quvchilar ishlata olishi uchun)
+## Internetga bepul chiqarish: Render + Supabase
 
-Har qanday Node.js hosting mos keladi: Render, Railway, VPS va hokazo.
-- Build buyrug'i: `npm install`, start buyrug'i: `npm start`, root papka: `vazifa-app`.
-- `ADMIN_PASSWORD` o'zgaruvchisini qo'shing.
-- **Muhim:** `DATA_DIR` doimiy diskka (persistent disk / volume) qaratilgan bo'lishi kerak. Aks holda server qayta ishga tushganda rasmlar o'chib ketadi.
+Render'ning bepul serveri uxlab qolganda diskidagi hamma narsa o'chadi. Shuning uchun ma'lumot va rasmlar bepul **Supabase Storage**'da saqlanadi.
 
-> 100 MB gacha fayllar uchun hostingda yoki nginx'da so'rov hajmi chegarasini ham oshiring (masalan nginx: `client_max_body_size 510m;`).
+**1. Supabase (5 daqiqa)**
+1. https://supabase.com saytida GitHub orqali kiring, so'ng **New project** ni bosing. Nom bering, masalan `vazifa`, parol qo'ying, Region: Frankfurt.
+2. Loyiha tayyor bo'lgach, **Project Settings → API Keys** sahifasini oching (yoki **Settings → API**) va ikkita qiymatni ko'chiring:
+   - **Project URL**: `https://xxxx.supabase.co`
+   - **secret** kalit (`sb_secret_...`) yoki eski ko'rinishdagi **service_role** kalit. ⚠️ Bu kalitni hech kimga bermang.
+3. Bucket va jadval yaratish shart emas: server birinchi ishga tushganda `vazifa` bucketini o'zi yaratadi.
+
+**2. Render**
+- Root Directory: `vazifa-app`, Build: `npm install`, Start: `npm start`.
+- Environment bo'limiga quyidagilarni qo'shing: `ADMIN_PASSWORD`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`. `DATA_DIR` va disk kerak emas.
+- Logs'da `Ma'lumotlar saqlanadi: Supabase (bucket "vazifa")` yozuvi chiqsa, hammasi to'g'ri ulangan.
+
+**Bilish kerak bo'lgan cheklovlar (bepul tarif):**
+- Render: 15 daqiqa hech kim kirmasa, sayt uxlaydi. Keyingi ochilish 30–60 soniya kechikadi, lekin ma'lumot yo'qolmaydi.
+- Supabase: jami 1 GB joy, bitta fayl 50 MB gacha. Sayt 1,5 MB dan katta rasmlarni yuborishdan oldin o'zi kichraytiradi (uzun tomoni 2400px, matn o'qiladigan sifatda). Shunday qilib, odatda bitta rasm 0,3–1 MB joy egallaydi.
+- Supabase: loyihaga 7 kun hech kim kirmasa, u to'xtatib qo'yiladi (pause). Supabase sahifasida **Restore** ni bosib qayta yoqasiz, ma'lumot saqlanib qoladi.
+
+## Pullik variant: Render disk
+
+Supabase o'rniga Render'ning Starter tarifi va diskidan foydalanish ham mumkin:
+- Disk qo'shing, Mount Path: `/data`.
+- `DATA_DIR=/data` o'zgaruvchisini qo'shing.
+- Hostingda so'rov hajmi chegarasini ham oshiring, masalan nginx'da: `client_max_body_size 510m;`.

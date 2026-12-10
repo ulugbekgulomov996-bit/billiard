@@ -5,25 +5,33 @@ const multer = require('multer');
 const ExcelJS = require('exceljs');
 const crypto = require('crypto');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
+const { createStore, contentType } = require('./storage');
 
 const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
-const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
-const DB_FILE = path.join(DATA_DIR, 'db.json');
+const TMP_DIR = path.join(os.tmpdir(), 'vazifa-uploads');
 const SECRET = crypto.createHash('sha256').update('vazifa:' + ADMIN_PASSWORD).digest();
 
-fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+fs.mkdirSync(TMP_DIR, { recursive: true });
+const store = createStore(process.env, DATA_DIR);
 
-// ---------- Oddiy JSON baza ----------
+// ---------- JSON baza (xotirada, har o'zgarishda saqlanadi) ----------
 let db = { codes: [], submissions: [] };
-if (fs.existsSync(DB_FILE)) db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+let chain = Promise.resolve();
 function save() {
-  const tmp = DB_FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
-  fs.renameSync(tmp, DB_FILE);
+  const json = JSON.stringify(db);
+  const p = chain.then(() => store.writeDb(json));
+  chain = p.catch(() => {});
+  return p;
 }
+// Handler xatolarini bitta joyda ushlash
+const h = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((e) => {
+  console.error(e);
+  if (!res.headersSent) res.status(500).json({ error: 'Serverda xato. Birozdan keyin qayta urinib ko\'ring' });
+});
 const norm = (s) => String(s || '').trim().toUpperCase();
 const clean = (s, max = 80) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, max);
 
@@ -55,7 +63,7 @@ function imageExt(file) {
 }
 const upload = multer({
   storage: multer.diskStorage({
-    destination: UPLOAD_DIR,
+    destination: TMP_DIR,
     filename: (req, file, cb) => cb(null, crypto.randomUUID() + imageExt(file)),
   }),
   limits: { fileSize: MAX_MB * 1024 * 1024, files: 5 },
@@ -84,10 +92,8 @@ app.get('/api/code/:code', (req, res) => {
 app.post('/api/submit', (req, res) => {
   upload.array('images', 5)(req, res, (err) => {
     const files = req.files || [];
-    const fail = (status, msg) => {
-      files.forEach((f) => fs.unlink(f.path, () => {}));
-      res.status(status).json({ error: msg });
-    };
+    const cleanup = () => files.forEach((f) => fs.unlink(f.path, () => {}));
+    const fail = (status, msg) => { cleanup(); res.status(status).json({ error: msg }); };
     if (err) {
       if (err.code === 'LIMIT_FILE_SIZE') return fail(413, `Har bir rasm ${MAX_MB} MB dan katta bo'lmasin`);
       if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') return fail(400, '5 tadan ko\'p rasm yuborib bo\'lmaydi');
@@ -101,19 +107,36 @@ app.post('/api/submit', (req, res) => {
     if (!c || !c.active) return fail(400, 'Kod noto\'g\'ri yoki vazifa yopilgan');
     if (!firstName || !lastName) return fail(400, 'Ism va familiyani kiriting');
     if (!files.length) return fail(400, 'Kamida bitta rasm joylang');
-    const sub = {
-      id: crypto.randomUUID(),
-      code,
-      firstName,
-      lastName,
-      images: files.map((f) => f.filename),
-      createdAt: new Date().toISOString(),
-      grade: '',
-      comment: '',
-    };
-    db.submissions.push(sub);
-    save();
-    res.json({ ok: true, id: sub.id });
+    h(async () => {
+      const done = [];
+      try {
+        for (const f of files) { await store.putFile(f.filename, f.path); done.push(f.filename); }
+      } catch (e) {
+        console.error(e);
+        store.removeFiles(done).catch(() => {});
+        return fail(500, /size|large|exceed/i.test(e.message)
+          ? 'Rasm saqlash joyi uchun juda katta. Kichikroq rasm yuboring'
+          : 'Rasmni saqlab bo\'lmadi. Qayta urinib ko\'ring');
+      }
+      cleanup();
+      const sub = {
+        id: crypto.randomUUID(),
+        code,
+        firstName,
+        lastName,
+        images: files.map((f) => f.filename),
+        createdAt: new Date().toISOString(),
+        grade: '',
+        comment: '',
+      };
+      db.submissions.push(sub);
+      try { await save(); } catch (e) {
+        db.submissions = db.submissions.filter((x) => x !== sub);
+        store.removeFiles(sub.images).catch(() => {});
+        throw e;
+      }
+      res.json({ ok: true, id: sub.id });
+    })(req, res);
   });
 });
 
@@ -132,54 +155,58 @@ app.post('/api/admin/logout', (req, res) => {
 app.get('/api/admin/me', (req, res) => res.json({ admin: isAdmin(req) }));
 
 // Rasmlar faqat adminga ko'rinadi
-app.get('/uploads/:file', requireAdmin, (req, res) => {
+app.get('/uploads/:file', requireAdmin, h(async (req, res) => {
   const f = path.basename(req.params.file);
-  res.sendFile(path.join(UPLOAD_DIR, f), (e) => e && res.status(404).end());
-});
+  const buf = await store.getFile(f);
+  if (!buf) return res.status(404).end();
+  res.setHeader('Content-Type', contentType(f));
+  res.setHeader('Cache-Control', 'private, max-age=86400');
+  res.send(buf);
+}));
 
 app.get('/api/admin/codes', requireAdmin, (req, res) => {
   res.json(db.codes.map((c) => ({ ...c, count: db.submissions.filter((s) => s.code === c.code).length })));
 });
-app.post('/api/admin/codes', requireAdmin, (req, res) => {
+app.post('/api/admin/codes', requireAdmin, h(async (req, res) => {
   let code = norm(req.body.code).replace(/[^A-Z0-9-]/g, '').slice(0, 20);
   if (!code) code = crypto.randomBytes(3).toString('hex').toUpperCase();
   if (db.codes.some((c) => c.code === code)) return res.status(400).json({ error: 'Bu kod allaqachon bor' });
   const c = { code, title: clean(req.body.title, 120) || 'Vazifa', active: true, createdAt: new Date().toISOString() };
   db.codes.push(c);
-  save();
+  await save();
   res.json(c);
-});
-app.patch('/api/admin/codes/:code', requireAdmin, (req, res) => {
+}));
+app.patch('/api/admin/codes/:code', requireAdmin, h(async (req, res) => {
   const c = db.codes.find((x) => x.code === norm(req.params.code));
   if (!c) return res.status(404).json({ error: 'Topilmadi' });
   if (typeof req.body.active === 'boolean') c.active = req.body.active;
   if (req.body.title !== undefined) c.title = clean(req.body.title, 120) || c.title;
-  save();
+  await save();
   res.json(c);
-});
+}));
 
 app.get('/api/admin/submissions', requireAdmin, (req, res) => {
   res.json(db.submissions.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
 });
-app.patch('/api/admin/submissions/:id', requireAdmin, (req, res) => {
+app.patch('/api/admin/submissions/:id', requireAdmin, h(async (req, res) => {
   const s = db.submissions.find((x) => x.id === req.params.id);
   if (!s) return res.status(404).json({ error: 'Topilmadi' });
   if (req.body.grade !== undefined) s.grade = clean(req.body.grade, 10);
   if (req.body.comment !== undefined) s.comment = clean(req.body.comment, 300);
-  save();
+  await save();
   res.json(s);
-});
-app.delete('/api/admin/submissions/:id', requireAdmin, (req, res) => {
+}));
+app.delete('/api/admin/submissions/:id', requireAdmin, h(async (req, res) => {
   const i = db.submissions.findIndex((x) => x.id === req.params.id);
   if (i < 0) return res.status(404).json({ error: 'Topilmadi' });
   const [s] = db.submissions.splice(i, 1);
-  s.images.forEach((f) => fs.unlink(path.join(UPLOAD_DIR, f), () => {}));
-  save();
+  await save();
+  store.removeFiles(s.images).catch((e) => console.error(e));
   res.json({ ok: true });
-});
+}));
 
 // Excel eksport: ?code=ABC bo'lsa faqat shu vazifa
-app.get('/api/admin/export.xlsx', requireAdmin, async (req, res) => {
+app.get('/api/admin/export.xlsx', requireAdmin, h(async (req, res) => {
   const filter = norm(req.query.code);
   const withImages = req.query.images !== '0';
   const subs = db.submissions
@@ -207,7 +234,7 @@ app.get('/api/admin/export.xlsx', requireAdmin, async (req, res) => {
   ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F5F4A' } };
   ws.views = [{ state: 'frozen', ySplit: 1 }];
 
-  subs.forEach((s, i) => {
+  for (const [i, s] of subs.entries()) {
     const d = new Date(s.createdAt);
     const row = ws.addRow({
       n: i + 1,
@@ -224,14 +251,14 @@ app.get('/api/admin/export.xlsx', requireAdmin, async (req, res) => {
     row.alignment = { vertical: 'middle', wrapText: true };
     if (withImages && s.images[0]) {
       const ext = path.extname(s.images[0]).slice(1).replace('jpg', 'jpeg');
-      const file = path.join(UPLOAD_DIR, s.images[0]);
-      if (['jpeg', 'png', 'gif'].includes(ext) && fs.existsSync(file)) {
+      const buf = ['jpeg', 'png', 'gif'].includes(ext) ? await store.getFile(s.images[0]) : null;
+      if (buf) {
         row.height = 80;
-        const id = wb.addImage({ filename: file, extension: ext });
+        const id = wb.addImage({ buffer: buf, extension: ext });
         ws.addImage(id, { tl: { col: 10.1, row: row.number - 1 + 0.1 }, ext: { width: 110, height: 100 } });
       }
     }
-  });
+  }
   ws.autoFilter = { from: 'A1', to: { row: 1, column: ws.columns.length } };
 
   const name = `vazifalar${filter ? '-' + filter : ''}-${new Date().toISOString().slice(0, 10)}.xlsx`;
@@ -239,11 +266,19 @@ app.get('/api/admin/export.xlsx', requireAdmin, async (req, res) => {
   res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
   await wb.xlsx.write(res);
   res.end();
-});
+}));
 
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')));
 
-app.listen(PORT, () => {
-  console.log(`Vazifa ilovasi: http://localhost:${PORT}  (admin: /admin)`);
-  if (!process.env.ADMIN_PASSWORD) console.log('DIQQAT: ADMIN_PASSWORD o\'rnatilmagan, vaqtinchalik parol "admin123"');
-});
+(async () => {
+  await store.init();
+  const saved = await store.readDb();
+  if (saved) db = JSON.parse(saved);
+  app.listen(PORT, () => {
+    console.log(`Vazifa ilovasi: http://localhost:${PORT}  (admin: /admin)`);
+    console.log(`Ma'lumotlar saqlanadi: ${store.kind}. Kodlar: ${db.codes.length}, topshiriqlar: ${db.submissions.length}`);
+    if (!process.env.ADMIN_PASSWORD) console.log('DIQQAT: ADMIN_PASSWORD o\'rnatilmagan, vaqtinchalik parol "admin123"');
+  });
+})().catch((e) => { console.error('Ishga tushmadi:', e.message); process.exit(1); });
+
+module.exports = { app };
