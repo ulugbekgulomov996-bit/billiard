@@ -25,6 +25,12 @@
   <h1>Vazifa topshirish</h1>
   <p class="mute">O'qituvchi bergan kodni, ism-familiyangizni yozing va vazifa rasmini joylang. <a href="/qollanma" style="color:var(--green);font-weight:600">Qanday ishlatiladi?</a></p>
 
+  <a id="live" class="live hidden" href="#" target="_blank" rel="noopener">
+    <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg></span>
+    <span><b id="liveTitle">Jonli dars</b><small id="liveNote"></small></span>
+    <span class="go">Kirish →</span>
+  </a>
+
   <form id="f" class="card" novalidate>
     <label for="code">Vazifa kodi</label>
     <input id="code" name="code" class="code-in" autocomplete="off" placeholder="Masalan: MAT-01" required>
@@ -54,6 +60,11 @@
     <p id="doneText" class="mute"></p>
     <button id="again" class="ghost" type="button">Yana vazifa yuborish</button>
   </div>
+  <section id="recs" class="recs hidden">
+    <h2>Dars yozuvlari</h2>
+    <p class="mute">Darsni o'tkazib yuborgan bo'lsangiz, shu yerdan qayta ko'ring.</p>
+    <ul id="recList"></ul>
+  </section>
 </main>
 <script>
 {
@@ -68,13 +79,59 @@
   async function checkCode() {
     const c = $('code').value.trim();
     $('task').classList.add('hidden');
+    $('task').replaceChildren();
     if (c.length < 2) return;
     const r = await fetch('/api/code/' + encodeURIComponent(c));
     const box = $('task');
-    if (r.ok) { const d = await r.json(); box.textContent = 'Vazifa: ' + d.title; box.classList.remove('hidden'); }
+    if (r.ok) {
+      const d = await r.json();
+      box.textContent = 'Vazifa: ' + d.title;
+      const l = lessons.find((x) => x.code === d.code);
+      if (l) {
+        const a = Object.assign(document.createElement('a'), { className: 'lesson-link', href: l.url, target: '_blank', rel: 'noopener', textContent: '▶ Shu darsning yozuvini ko\'rish' });
+        box.appendChild(a);
+      }
+      box.classList.remove('hidden');
+    }
   }
   $('code').addEventListener('input', () => { clearTimeout(t); t = setTimeout(checkCode, 350); });
-  if (p) checkCode();
+  // Jonli dars va yozuvlar
+  let lessons = [];
+  const fmtDate = (d) => { if (!d) return ''; const [y, m, dd] = d.split('-'); return `${dd}.${m}.${y}`; };
+  async function loadPublic() {
+    try {
+      const d = await (await fetch('/api/public')).json();
+      lessons = d.lessons || [];
+      const lv = $('live');
+      if (d.live && d.live.url) {
+        lv.href = d.live.url;
+        lv.classList.toggle('on', d.live.on);
+        $('liveTitle').replaceChildren();
+        if (d.live.on) $('liveTitle').append(Object.assign(document.createElement('span'), { className: 'dot' }), 'JONLI: dars hozir bo\'lyapti');
+        else $('liveTitle').textContent = 'Jonli darsga kirish';
+        $('liveNote').textContent = d.live.note || 'Telegram video chat';
+        lv.classList.remove('hidden');
+      } else lv.classList.add('hidden');
+      const ul = $('recList'); ul.replaceChildren();
+      for (const l of lessons) {
+        const li = document.createElement('li');
+        const info = document.createElement('div');
+        info.append(Object.assign(document.createElement('div'), { className: 't', textContent: l.title }),
+          Object.assign(document.createElement('div'), { className: 'm', textContent: [fmtDate(l.date), l.code ? 'vazifa: ' + l.code : ''].filter(Boolean).join(' · ') }));
+        li.append(info);
+        if (l.code && l.codeOpen) {
+          const b = Object.assign(document.createElement('button'), { type: 'button', className: 'ghost hw', textContent: 'Vazifa' });
+          b.addEventListener('click', () => { $('code').value = l.code; checkCode(); $('f').classList.remove('hidden'); $('done').classList.add('hidden'); $('code').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+          li.append(b);
+        }
+        li.append(Object.assign(document.createElement('a'), { className: 'btn watch', href: l.url, target: '_blank', rel: 'noopener', textContent: '▶ Ko\'rish' }));
+        ul.append(li);
+      }
+      $('recs').classList.toggle('hidden', !lessons.length);
+    } catch {}
+  }
+  loadPublic().then(() => { if (p) checkCode(); });
+  setInterval(loadPublic, 60000);
 
   let maxMb = 100;
   fetch('/api/config').then((r) => r.json()).then((d) => { maxMb = d.maxMb; $('maxmb').textContent = maxMb; }).catch(() => {});

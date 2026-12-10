@@ -75,3 +75,27 @@ td .g{width:70px}
 .install .mute{font-size:13px}
 .install button{flex:none;min-height:40px;padding:0 14px}
 .install .x{background:none;border:0;color:var(--mute);font-size:24px;padding:0 4px;min-height:40px}
+.col{display:grid;gap:20px;align-content:start}
+.check{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:15px;margin-top:14px;cursor:pointer}
+.check input{width:20px;height:20px;flex:none;margin:1px 0 0;accent-color:var(--green)}
+.codes a{color:var(--green);font-weight:600}
+/* o'quvchi: jonli dars va yozuvlar */
+.live{display:flex;align-items:center;gap:14px;margin:0 0 18px;padding:14px 16px;border-radius:14px;background:var(--green);color:#fff;text-decoration:none;min-height:64px}
+.live.on{background:#a3221b}
+.live .ic{flex:none;width:40px;height:40px;border-radius:99px;background:rgba(255,255,255,.16);display:flex;align-items:center;justify-content:center}
+.live b{display:block;font-size:17px}
+.live small{display:block;opacity:.85;font-size:14px}
+.live .go{margin-left:auto;font-weight:700;white-space:nowrap}
+.dot{display:inline-block;width:9px;height:9px;border-radius:99px;background:#fff;margin-right:6px;vertical-align:1px;animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.25}}
+@media(prefers-reduced-motion:reduce){.dot{animation:none}}
+.recs{margin-top:26px}
+.recs ul{list-style:none;margin:0;padding:0}
+.recs li{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.recs li>div{flex:1}
+.recs .t{font-weight:600}
+.recs .m{font-size:13px;color:var(--mute)}
+.recs a.watch{flex:none;min-height:40px;padding:0 14px;font-size:14px}
+.recs button.hw{flex:none;min-height:40px;padding:0 12px;font-size:14px}
+.lesson-link{display:block;margin-top:8px;font-size:14px;color:var(--green);font-weight:600}
+.code-in::placeholder{text-transform:none;letter-spacing:0;font-weight:400;font-size:16px}

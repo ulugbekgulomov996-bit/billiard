@@ -19,7 +19,7 @@ fs.mkdirSync(TMP_DIR, { recursive: true });
 const store = createStore(process.env, DATA_DIR);
 
 // ---------- JSON baza (xotirada, har o'zgarishda saqlanadi) ----------
-let db = { codes: [], submissions: [] };
+let db = { codes: [], submissions: [], lessons: [], settings: {} };
 let chain = Promise.resolve();
 function save() {
   const json = JSON.stringify(db);
@@ -32,6 +32,8 @@ const h = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((e) => {
   console.error(e);
   if (!res.headersSent) res.status(500).json({ error: 'Serverda xato. Birozdan keyin qayta urinib ko\'ring' });
 });
+// Faqat https havolalar (Telegram, YouTube va h.k.)
+const safeUrl = (u) => { try { const x = new URL(String(u || '').trim()); return x.protocol === 'https:' ? x.href : ''; } catch { return ''; } };
 const norm = (s) => String(s || '').trim().toUpperCase();
 const clean = (s, max = 80) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, max);
 
@@ -140,6 +142,19 @@ app.post('/api/submit', (req, res) => {
   });
 });
 
+// O'quvchi sahifasi uchun: jonli dars havolasi va dars yozuvlari
+app.get('/api/public', (req, res) => {
+  const st = db.settings;
+  const open = new Set(db.codes.filter((c) => c.active).map((c) => c.code));
+  res.json({
+    live: st.liveUrl ? { url: st.liveUrl, note: st.liveNote || '', on: Boolean(st.liveOn) } : null,
+    lessons: db.lessons
+      .slice()
+      .sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt.localeCompare(a.createdAt))
+      .map((l) => ({ id: l.id, title: l.title, date: l.date, url: l.url, code: l.code, codeOpen: open.has(l.code) })),
+  });
+});
+
 // ---------- Admin ----------
 app.post('/api/admin/login', (req, res) => {
   const p = String(req.body.password || '');
@@ -183,6 +198,42 @@ app.patch('/api/admin/codes/:code', requireAdmin, h(async (req, res) => {
   if (req.body.title !== undefined) c.title = clean(req.body.title, 120) || c.title;
   await save();
   res.json(c);
+}));
+
+// Jonli dars sozlamalari
+app.get('/api/admin/settings', requireAdmin, (req, res) => res.json(db.settings));
+app.patch('/api/admin/settings', requireAdmin, h(async (req, res) => {
+  const st = db.settings;
+  if (req.body.liveUrl !== undefined) {
+    const u = String(req.body.liveUrl || '').trim();
+    if (u && !safeUrl(u)) return res.status(400).json({ error: 'Havola https:// bilan boshlanishi kerak (masalan https://t.me/guruh)' });
+    st.liveUrl = u ? safeUrl(u) : '';
+  }
+  if (req.body.liveNote !== undefined) st.liveNote = clean(req.body.liveNote, 120);
+  if (typeof req.body.liveOn === 'boolean') st.liveOn = req.body.liveOn;
+  await save();
+  res.json(st);
+}));
+
+// Dars yozuvlari
+app.get('/api/admin/lessons', requireAdmin, (req, res) => res.json(db.lessons));
+app.post('/api/admin/lessons', requireAdmin, h(async (req, res) => {
+  const url = safeUrl(req.body.url);
+  const title = clean(req.body.title, 120);
+  if (!title) return res.status(400).json({ error: 'Dars nomini yozing' });
+  if (!url) return res.status(400).json({ error: 'Yozuv havolasi https:// bilan boshlanishi kerak' });
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(req.body.date || '') ? req.body.date : '';
+  const l = { id: crypto.randomUUID(), title, url, date, code: norm(req.body.code).slice(0, 20), createdAt: new Date().toISOString() };
+  db.lessons.push(l);
+  await save();
+  res.json(l);
+}));
+app.delete('/api/admin/lessons/:id', requireAdmin, h(async (req, res) => {
+  const before = db.lessons.length;
+  db.lessons = db.lessons.filter((l) => l.id !== req.params.id);
+  if (db.lessons.length === before) return res.status(404).json({ error: 'Topilmadi' });
+  await save();
+  res.json({ ok: true });
 }));
 
 app.get('/api/admin/submissions', requireAdmin, (req, res) => {
@@ -275,6 +326,8 @@ app.get(['/qollanma', '/yordam'], (req, res) => res.sendFile(path.join(__dirname
   await store.init();
   const saved = await store.readDb();
   if (saved) db = JSON.parse(saved);
+  db.lessons = db.lessons || [];
+  db.settings = db.settings || {};
   app.listen(PORT, () => {
     console.log(`Vazifa ilovasi: http://localhost:${PORT}  (admin: /admin)`);
     console.log(`Ma'lumotlar saqlanadi: ${store.kind}. Kodlar: ${db.codes.length}, topshiriqlar: ${db.submissions.length}`);

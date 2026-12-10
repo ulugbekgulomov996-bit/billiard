@@ -38,6 +38,7 @@
   </div>
 
   <div class="grid">
+    <div class="col">
     <section class="card">
       <h2>Vazifa kodlari</h2>
       <form id="cf">
@@ -50,6 +51,39 @@
       </form>
       <ul id="codes" class="codes"></ul>
     </section>
+
+    <section class="card">
+      <h2>Jonli dars</h2>
+      <p class="mute">Telegram guruh yoki video chat havolasi. O'quvchilar saytda «Jonli dars» tugmasini ko'radi.</p>
+      <form id="lvf">
+        <label for="lvurl">Havola</label>
+        <input id="lvurl" inputmode="url" placeholder="https://t.me/guruh_nomi?videochat">
+        <label for="lvnote">Izoh (ixtiyoriy)</label>
+        <input id="lvnote" placeholder="Masalan: Dushanba va payshanba, 19:00">
+        <label class="check"><input id="lvon" type="checkbox"> <span>Dars <b>hozir</b> bo'lyapti (o'quvchilarda qizil «JONLI» belgisi chiqadi)</span></label>
+        <button class="full" type="submit">Saqlash</button>
+        <div id="lvmsg" class="msg hidden"></div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Dars yozuvlari</h2>
+      <p class="mute">Yozuvni Telegram kanal yoki YouTube'ga (yopiq havola bilan) joylang va havolasini shu yerga qo'ying.</p>
+      <form id="lsf">
+        <label for="lstitle">Dars nomi</label>
+        <input id="lstitle" placeholder="Masalan: 3-dars. Kasrlar">
+        <label for="lsurl">Yozuv havolasi</label>
+        <input id="lsurl" inputmode="url" placeholder="https://t.me/kanal/15 yoki https://youtu.be/...">
+        <div class="row2">
+          <div><label for="lsdate">Sana</label><input id="lsdate" type="date"></div>
+          <div><label for="lscode">Vazifa kodi</label><select id="lscode"><option value="">— yo'q —</option></select></div>
+        </div>
+        <button class="full" type="submit">Yozuvni qo'shish</button>
+        <div id="lsmsg" class="msg err hidden"></div>
+      </form>
+      <ul id="lessons" class="codes"></ul>
+    </section>
+    </div>
 
     <section class="card">
       <div class="bar">
@@ -94,9 +128,12 @@
   });
   $('logout').addEventListener('click', async () => { await fetch('/api/admin/logout', { method: 'POST' }); showLogin(); });
 
+  let lessons = [];
   async function load() {
-    [codes, subs] = await Promise.all([api('/api/admin/codes'), api('/api/admin/submissions')]);
-    renderCodes(); renderRows();
+    let st;
+    [codes, subs, lessons, st] = await Promise.all([api('/api/admin/codes'), api('/api/admin/submissions'), api('/api/admin/lessons'), api('/api/admin/settings')]);
+    renderCodes(); renderRows(); renderLessons();
+    $('lvurl').value = st.liveUrl || ''; $('lvnote').value = st.liveNote || ''; $('lvon').checked = Boolean(st.liveOn);
   }
 
   function renderCodes() {
@@ -141,6 +178,42 @@
 
   $('fcode').addEventListener('change', renderRows);
   $('q').addEventListener('input', renderRows);
+
+  function renderLessons() {
+    const sel = $('lscode'), cur = sel.value;
+    sel.innerHTML = '<option value="">— yo\'q —</option>' + codes.map((c) => `<option value="${esc(c.code)}">${esc(c.code)} — ${esc(c.title)}</option>`).join('');
+    sel.value = cur;
+    const list = lessons.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt.localeCompare(a.createdAt));
+    $('lessons').innerHTML = list.length ? list.map((l) => `
+      <li><div><b style="letter-spacing:0;font-size:16px">${esc(l.title)}</b>
+        <div class="mute">${esc(l.date || 'sanasiz')}${l.code ? ' · vazifa ' + esc(l.code) : ''} · <a href="${esc(l.url)}" target="_blank" rel="noopener">ochish</a></div></div>
+        <button class="danger" data-ldel="${esc(l.id)}">O'chirish</button></li>`).join('')
+      : '<li class="mute">Hali yozuv yo\'q.</li>';
+  }
+  const flash = (el, text, ok) => { el.textContent = text; el.className = 'msg ' + (ok ? 'ok' : 'err'); if (ok) setTimeout(() => el.classList.add('hidden'), 2500); };
+  $('lvf').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/admin/settings', { method: 'PATCH', body: JSON.stringify({ liveUrl: $('lvurl').value, liveNote: $('lvnote').value, liveOn: $('lvon').checked }) });
+      flash($('lvmsg'), 'Saqlandi', true);
+    } catch (err) { if (err.message !== 'auth') flash($('lvmsg'), err.message); }
+  });
+  $('lvon').addEventListener('change', () => $('lvf').requestSubmit());
+  $('lsdate').value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  $('lsf').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/admin/lessons', { method: 'POST', body: JSON.stringify({ title: $('lstitle').value, url: $('lsurl').value, date: $('lsdate').value, code: $('lscode').value }) });
+      $('lstitle').value = ''; $('lsurl').value = ''; $('lscode').value = ''; $('lsmsg').classList.add('hidden'); load();
+    } catch (err) { if (err.message !== 'auth') flash($('lsmsg'), err.message); }
+  });
+  let pendingL = null;
+  $('lessons').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-ldel]'); if (!b) return;
+    if (pendingL !== b.dataset.ldel) { pendingL = b.dataset.ldel; b.textContent = 'Aniqmi?'; return; }
+    await api('/api/admin/lessons/' + b.dataset.ldel, { method: 'DELETE' });
+    pendingL = null; load();
+  });
 
   $('cf').addEventListener('submit', async (e) => {
     e.preventDefault();
