@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Admin — vazifalar</title>
 <link rel="stylesheet" href="/style.css">
+<link rel="manifest" href="/admin-manifest.json">
+<link rel="icon" type="image/png" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/admin-apple.png">
+<meta name="apple-mobile-web-app-title" content="Vazifa Admin">
+<meta name="theme-color" content="#1f5f4a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 </head>
 <body>
 <main id="login" class="wrap hidden">
@@ -18,6 +26,12 @@
 </main>
 
 <main id="app" class="wrap wide hidden">
+  <div id="install" class="install hidden">
+    <img src="/icons/icon-192.png" alt="" width="44" height="44">
+    <div><strong>Ilova qilib o'rnating</strong><div id="installHint" class="mute">Telefon ekraniga saqlang, keyingi safar bir bosishda ochiladi.</div></div>
+    <button id="installBtn" type="button">O'rnatish</button>
+    <button id="installClose" class="x" type="button" aria-label="Yopish">×</button>
+  </div>
   <div class="top">
     <div><h1>Topshirilgan vazifalar</h1><div class="mute">O'quvchilar sahifasi: <span id="link"></span></div></div>
     <button id="logout" class="ghost" type="button">Chiqish</button>
@@ -170,5 +184,6 @@
   fetch('/api/admin/me').then((r) => r.json()).then((d) => (d.admin ? showApp() : showLogin()));
 }
 </script>
+<script src="/install.js"></script>
 </body>
 </html>
