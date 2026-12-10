@@ -1,7 +1,7 @@
 // Ilovani o'rnatish uchun service worker. API va rasmlar keshlanmaydi:
 // sahifa ochilganda doim eng yangi ma'lumot keladi, internet yo'q bo'lsa oxirgi sahifa ko'rinadi.
-const CACHE = 'vazifa-v1';
-const SHELL = ['/', '/admin', '/style.css', '/install.js', '/icons/icon-192.png'];
+const CACHE = 'vazifa-v2';
+const SHELL = ['/', '/admin', '/style.css', '/install.js', '/qollanma', '/icons/icon-192.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });

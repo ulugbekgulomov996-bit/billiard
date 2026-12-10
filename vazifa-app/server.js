@@ -269,6 +269,7 @@ app.get('/api/admin/export.xlsx', requireAdmin, h(async (req, res) => {
 }));
 
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')));
+app.get(['/qollanma', '/yordam'], (req, res) => res.sendFile(path.join(__dirname, 'public', 'qollanma.html')));
 
 (async () => {
   await store.init();
