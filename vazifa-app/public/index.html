@@ -32,8 +32,9 @@
   </a>
 
   <form id="login" class="card login hidden" novalidate>
-    <h2>Saytga kirish</h2>
-    <p class="mute">O'qituvchingiz bergan shaxsiy kodingizni yozing.</p>
+    <div class="lgicon" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></div>
+    <h2>Shaxsiy kabinet</h2>
+    <p class="mute">Kirish uchun o'qituvchingiz bergan shaxsiy kodingizni yozing.</p>
     <label for="mycode">Shaxsiy kod</label>
     <input id="mycode" class="code-in" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Masalan: K7P2X" maxlength="12">
     <button class="full" type="submit">Kirish</button>
@@ -45,6 +46,14 @@
     <div><b id="helloName"></b><small>Kodingiz: <span id="helloCode"></span></small></div>
     <button id="logout" class="ghost" type="button">Chiqish</button>
   </div>
+
+  <section id="cab" class="cab hidden" aria-label="Shaxsiy kabinet">
+    <div id="cabStats" class="cabstats"></div>
+    <h2>Vazifalarim</h2>
+    <ul id="cabHw" class="cablist"></ul>
+    <h2>Testlarim</h2>
+    <ul id="cabTests" class="cablist"></ul>
+  </section>
 
   <div id="main">
   <div class="tabs" role="tablist">
@@ -157,6 +166,8 @@
     $('main').classList.toggle('hidden', need);
     $('hello').classList.toggle('hidden', !me);
     document.querySelectorAll('.names').forEach((el) => el.classList.toggle('hidden', Boolean(me)));
+    $('cab').classList.toggle('hidden', !me);
+    if (me) loadCabinet();
     if (me) {
       const h = new Date().getHours();
       const greet = h < 11 ? 'Xayrli tong' : h < 18 ? 'Salom' : 'Xayrli kech';
@@ -164,6 +175,63 @@
       $('helloCode').textContent = me.code;
     }
   }
+  // ---- kabinet
+  const el = (tag, cls, text) => Object.assign(document.createElement(tag), cls ? { className: cls } : {}, text !== undefined ? { textContent: text } : {});
+  function goTo(tab, code) {
+    showTab(tab);
+    if (tab === 'vazifa') { $('done').classList.add('hidden'); $('f').classList.remove('hidden'); $('code').value = code; checkCode(); $('f').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    else { $('tdone').classList.add('hidden'); $('tform').classList.remove('hidden'); $('tcode').value = code; loadTest(); $('tform').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  }
+  async function loadCabinet() {
+    let d;
+    try { const r = await fetch('/api/student/cabinet'); if (!r.ok) return; d = await r.json(); } catch { return; }
+    const hw = d.assignments, ts = d.tests;
+    const hwDone = hw.filter((a) => a.submissions.length).length;
+    const tDone = ts.filter((t) => t.result);
+    const avg = tDone.length ? Math.round(tDone.reduce((s, t) => s + t.result.percent, 0) / tDone.length) : null;
+    const todo = hw.filter((a) => a.open && !a.submissions.length).length + ts.filter((t) => t.open && !t.result).length;
+    const stats = $('cabStats'); stats.replaceChildren();
+    const stat = (big, small, warn) => { const x = el('div', 'cs' + (warn ? ' warn' : '')); x.append(el('b', '', big), el('span', '', small)); stats.append(x); };
+    stat(String(todo), todo ? 'kutilmoqda' : 'hammasi topshirilgan', todo > 0);
+    stat(`${hwDone}/${hw.length}`, 'vazifa topshirildi');
+    stat(avg === null ? '—' : avg + '%', 'test o\'rtachasi');
+
+    const ul = $('cabHw'); ul.replaceChildren();
+    if (!hw.length) ul.append(el('li', 'empty', 'Hozircha vazifa yo\'q'));
+    for (const a of hw) {
+      const li = el('li'); const last = a.submissions[0];
+      const info = el('div', 'ci');
+      info.append(el('div', 't', a.title), el('div', 'm', a.code + (a.deadline ? ' · ⏰ ' + fmtDT(a.deadline) + (a.open ? ' (' + left(a.deadline) + ')' : '') : '')));
+      if (last) {
+        const g = el('div', 'fb');
+        g.append(el('span', 'st ok', '✓ Topshirildi ' + fmtDT(last.createdAt)));
+        if (last.grade) g.append(el('span', 'grade', 'Baho: ' + last.grade));
+        else g.append(el('span', 'st', 'tekshirilmoqda'));
+        info.append(g);
+        if (last.comment) info.append(el('div', 'cm', '💬 ' + last.comment));
+      } else {
+        const g = el('div', 'fb');
+        g.append(el('span', a.open ? 'st due' : 'st late', a.open ? 'Topshirilmagan' : 'Muddati o\'tgan'));
+        info.append(g);
+      }
+      li.append(info);
+      if (a.open) { const b = el('button', last ? 'ghost' : '', last ? 'Yana yuborish' : 'Topshirish'); b.type = 'button'; b.addEventListener('click', () => goTo('vazifa', a.code)); li.append(b); }
+      ul.append(li);
+    }
+    const tl = $('cabTests'); tl.replaceChildren();
+    if (!ts.length) tl.append(el('li', 'empty', 'Hozircha test yo\'q'));
+    for (const t of ts) {
+      const li = el('li'); const info = el('div', 'ci');
+      info.append(el('div', 't', t.title), el('div', 'm', `${t.code} · ${t.total} savol` + (t.deadline ? ' · ⏰ ' + fmtDT(t.deadline) + (t.open ? ' (' + left(t.deadline) + ')' : '') : '')));
+      const g = el('div', 'fb');
+      if (t.result) g.append(el('span', 'grade', `${t.result.correct}/${t.result.total} · ${t.result.percent}%`), el('span', 'st', fmtDT(t.result.createdAt)));
+      else g.append(el('span', t.open ? 'st due' : 'st late', t.open ? 'Topshirilmagan' : 'Muddati o\'tgan'));
+      info.append(g); li.append(info);
+      if (t.open && !t.result) { const b = el('button', '', 'Boshlash'); b.type = 'button'; b.addEventListener('click', () => goTo('test', t.code)); li.append(b); }
+      tl.append(li);
+    }
+  }
+
   fetch('/api/student/me').then((r) => r.json()).then((d) => { me = d.student; applyMe(d.required); if (d.required && !me) $('mycode').focus(); }).catch(() => {});
   $('login').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -283,6 +351,7 @@
       $('tgrade').textContent = d.percent >= 86 ? `A'lo! ${d.percent}%` : d.percent >= 71 ? `Yaxshi — ${d.percent}%` : d.percent >= 56 ? `Qoniqarli — ${d.percent}%` : `${d.percent}% — yana harakat qiling`;
       $('tdetail').textContent = `${me ? me.lastName + ' ' + me.firstName : ln + ' ' + fn}, «${test.title}» testi natijangiz o'qituvchiga yuborildi.`;
       $('tform').classList.add('hidden'); $('tdone').classList.remove('hidden'); clearInterval(timer);
+      if (me) loadCabinet();
     } catch (err) { tshow(err.message); }
     finally { btn.disabled = false; btn.dataset.confirm = ''; btn.textContent = 'Natijani ko\'rish'; }
   });
@@ -415,6 +484,7 @@
       try { localStorage.setItem('fn', fn); localStorage.setItem('ln', ln); } catch {}
       $('doneText').textContent = `${me ? me.lastName + ' ' + me.firstName : ln + ' ' + fn}, "${code.toUpperCase()}" kodi bo'yicha ${files.length} ta rasm yuborildi.`;
       $('f').classList.add('hidden'); $('done').classList.remove('hidden');
+      if (me) loadCabinet();
     } catch (err) { show(err.message); }
     finally { $('send').disabled = false; $('send').textContent = 'Yuborish'; $('prog').classList.add('hidden'); }
   });

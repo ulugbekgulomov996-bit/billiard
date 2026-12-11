@@ -248,6 +248,33 @@ app.post('/api/student/login', (req, res) => {
   res.setHeader('Set-Cookie', `stu=${encodeURIComponent(st.id + '.' + sig)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${180 * 86400}`);
   res.json({ firstName: st.firstName, lastName: st.lastName, code: st.code });
 });
+// Shaxsiy kabinet: o'quvchining vazifalari, testlari, baholari
+app.get('/api/student/cabinet', (req, res) => {
+  const st = getStudent(req);
+  if (!st) return res.status(401).json({ error: 'Avval shaxsiy kodingiz bilan kiring' });
+  const mine = (x) => x.studentId === st.id || (!x.studentId && personKey(x.lastName, x.firstName) === personKey(st.lastName, st.firstName));
+  const subs = db.submissions.filter(mine);
+  const res2 = db.results.filter(mine);
+  const assignments = db.codes
+    .filter((c) => c.active || subs.some((x) => x.code === c.code))
+    .map((c) => ({
+      code: c.code, title: c.title, deadline: c.deadline || '', open: isOpen(c),
+      submissions: subs.filter((x) => x.code === c.code).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map((x) => ({ createdAt: x.createdAt, images: x.images.length, grade: x.grade, comment: x.comment })),
+    }))
+    .sort((a, b) => (b.open - a.open) || (a.deadline || '9').localeCompare(b.deadline || '9'));
+  const tests = db.tests
+    .filter((t) => t.active || res2.some((r) => r.code === t.code))
+    .map((t) => {
+      const r = res2.find((x) => x.code === t.code);
+      return {
+        code: t.code, title: t.title, total: t.key.length, deadline: t.deadline || '', open: isOpen(t),
+        result: r ? { correct: r.correct, total: r.total, percent: Math.round((r.correct / r.total) * 100), createdAt: r.createdAt } : null,
+      };
+    })
+    .sort((a, b) => (b.open - a.open) || (a.deadline || '9').localeCompare(b.deadline || '9'));
+  res.json({ student: { firstName: st.firstName, lastName: st.lastName, code: st.code }, assignments, tests });
+});
 app.post('/api/student/logout', (req, res) => {
   res.setHeader('Set-Cookie', 'stu=; HttpOnly; Path=/; Max-Age=0');
   res.json({ ok: true });
@@ -563,6 +590,7 @@ app.get('/api/admin/export.xlsx', requireAdmin, h(async (req, res) => {
 }));
 
 app.get('/admin', (req, res) => { noCache(res); res.sendFile(path.join(__dirname, 'public', 'admin.html')); });
+app.get(['/kabinet', '/cabinet'], (req, res) => { noCache(res); res.sendFile(path.join(__dirname, 'public', 'index.html')); });
 app.get(['/qollanma', '/yordam'], (req, res) => { noCache(res); res.sendFile(path.join(__dirname, 'public', 'qollanma.html')); });
 
 (async () => {
