@@ -1,6 +1,6 @@
 // "Ilovani o'rnatish" tugmasi: Android/Chrome'da bir bosishda, iPhone'da yo'riqnoma.
 {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {});
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const box = document.getElementById('install');
   const btn = document.getElementById('installBtn');

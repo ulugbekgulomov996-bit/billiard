@@ -79,7 +79,11 @@ const upload = multer({
 
 const app = express();
 app.use(express.json());
-app.use(express.static(path.join(__dirname, 'public')));
+// HTML va service worker har safar yangidan tekshiriladi: yangilanish darhol ko'rinadi
+const noCache = (res) => res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+app.use(express.static(path.join(__dirname, 'public'), {
+  setHeaders: (res, file) => { if (/\.(html|js|css|json)$/.test(file)) noCache(res); },
+}));
 
 // O'quvchi: kodni tekshirish (vazifa nomini ko'rsatish uchun)
 app.get('/api/config', (req, res) => res.json({ maxMb: MAX_MB }));
@@ -319,8 +323,8 @@ app.get('/api/admin/export.xlsx', requireAdmin, h(async (req, res) => {
   res.end();
 }));
 
-app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')));
-app.get(['/qollanma', '/yordam'], (req, res) => res.sendFile(path.join(__dirname, 'public', 'qollanma.html')));
+app.get('/admin', (req, res) => { noCache(res); res.sendFile(path.join(__dirname, 'public', 'admin.html')); });
+app.get(['/qollanma', '/yordam'], (req, res) => { noCache(res); res.sendFile(path.join(__dirname, 'public', 'qollanma.html')); });
 
 (async () => {
   await store.init();
