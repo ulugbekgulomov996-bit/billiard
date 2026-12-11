@@ -63,6 +63,7 @@ function newStudentCode() {
     if (!db.students.some((s) => s.code === c)) return c;
   }
 }
+const cleanStudentCode = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
 const rosterOn = () => db.students.length > 0;
 function getStudent(req) {
   const m = /(?:^|;\s*)stu=([^;]+)/.exec(req.headers.cookie || '');
@@ -341,11 +342,16 @@ app.post('/api/admin/students', requireAdmin, h(async (req, res) => {
   if (db.students.length + lines.length > 1000) return res.status(400).json({ error: 'Ko\'pi bilan 1000 o\'quvchi' });
   const added = [], skipped = [];
   for (const l of lines) {
-    const [lastName, ...rest] = l.split(' ');
+    const parts = l.split(' ');
+    // Oxirgi so'z raqamli bo'lsa — bu o'qituvchi bergan kod: "Gulomov Ulugbek 147"
+    let code = '';
+    if (parts.length >= 3 && /^[A-Za-z0-9-]{1,12}$/.test(parts[parts.length - 1]) && /\d/.test(parts[parts.length - 1])) code = cleanStudentCode(parts.pop());
+    const [lastName, ...rest] = parts;
     const firstName = rest.join(' ');
-    if (!firstName) { skipped.push(l); continue; }
-    if (db.students.some((s) => personKey(s.lastName, s.firstName) === personKey(lastName, firstName))) { skipped.push(l); continue; }
-    const st = { id: crypto.randomUUID(), code: newStudentCode(), lastName, firstName, createdAt: new Date().toISOString() };
+    if (!firstName) { skipped.push(l + ' (ism yo\'q)'); continue; }
+    if (code && db.students.some((s) => s.code === code)) { skipped.push(l + ' (kod band)'); continue; }
+    if (db.students.some((s) => personKey(s.lastName, s.firstName) === personKey(lastName, firstName))) { skipped.push(l + ' (allaqachon bor)'); continue; }
+    const st = { id: crypto.randomUUID(), code: code || newStudentCode(), lastName, firstName, createdAt: new Date().toISOString() };
     db.students.push(st); added.push(st);
   }
   if (added.length) await save();
@@ -361,7 +367,10 @@ app.delete('/api/admin/students/:id', requireAdmin, h(async (req, res) => {
 app.post('/api/admin/students/:id/newcode', requireAdmin, h(async (req, res) => {
   const st = db.students.find((s) => s.id === req.params.id);
   if (!st) return res.status(404).json({ error: 'Topilmadi' });
-  st.code = newStudentCode(); // eski kirishlar ham bekor bo'ladi:
+  const want = cleanStudentCode(req.body && req.body.code);
+  if (req.body && req.body.code !== undefined && String(req.body.code).trim() && !want) return res.status(400).json({ error: 'Kod faqat harf va raqamlardan iborat bo\'lsin' });
+  if (want && db.students.some((s) => s.code === want && s.id !== st.id)) return res.status(400).json({ error: `«${want}» kodi boshqa o'quvchida bor` });
+  st.code = want || newStudentCode(); // eski kirishlar ham bekor bo'ladi:
   const old = st.id; st.id = crypto.randomUUID();
   db.submissions.forEach((x) => { if (x.studentId === old) x.studentId = st.id; });
   db.results.forEach((x) => { if (x.studentId === old) x.studentId = st.id; });

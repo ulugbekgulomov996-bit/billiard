@@ -2,7 +2,7 @@
 
 Onlayn darsda o'quvchilarning vazifalarini qabul qiladi va tekshirishga yordam beradi.
 
-**O'quvchilar va shaxsiy kodlar:** admin panelning «O'quvchilar» bo'limiga ro'yxatni qo'yasiz (har qatorga «Familiya Ism»). Har bir o'quvchiga 5 belgili shaxsiy kod beriladi. Ro'yxat bo'lsa, o'quvchi saytga faqat o'z kodi bilan kiradi, «Salom, Familiya Ism!» ko'radi va ism yozmaydi. Har bir vazifa va test bo'yicha **topshirmaganlar** ro'yxati chiqadi. «Yangi kod» tugmasi eski kodni bekor qiladi. Kodlarni nusxalab Telegram'ga tashlash yoki Excel qilib yuklab olish mumkin.
+**O'quvchilar va shaxsiy kodlar:** admin panelning «O'quvchilar» bo'limiga ro'yxatni qo'yasiz (har qatorga «Familiya Ism Kod», masalan «Gulomov Ulugbek 147»). Kodni o'zingiz berasiz; yozilmasa, 5 belgili kod avtomatik beriladi. Ro'yxat bo'lsa, o'quvchi saytga faqat o'z kodi bilan kiradi, «Salom, Familiya Ism!» ko'radi va ism yozmaydi. Har bir vazifa va test bo'yicha **topshirmaganlar** ro'yxati chiqadi. «Kodni o'zgartirish» tugmasi bilan kodni almashtirish mumkin, eski kod bekor bo'ladi. Kodlarni nusxalab Telegram'ga tashlash yoki Excel qilib yuklab olish mumkin.
 
 **Testlar:** admin test yaratadi: nomi, kodi, variantlar soni (A–C … A–F), javob kaliti (`ABCDA BCDAB` yoki `1A 2B 3C`) va oxirgi muddat. O'quvchi «Test topshirish» bo'limida kodni yozadi, javoblarni belgilaydi va natijani darhol ko'radi. Har bir o'quvchi testni bir marta topshiradi: admin natijani o'chirsa, qayta topshirishi mumkin bo'ladi. Admin panelda har bir javob to'g'ri yoki noto'g'riligi ko'rinadi, Excel faylda ham ranglab ko'rsatiladi. Muddat tugagach test o'zi yopiladi. Oddiy vazifalarga ham muddat qo'yish mumkin.
 

@@ -43,8 +43,9 @@
       <h2>O'quvchilar <span id="stcount" class="mute" style="font-size:15px;font-weight:400"></span></h2>
       <p class="mute">Har bir o'quvchiga shaxsiy kod beriladi. Ro'yxat bo'lsa, o'quvchilar saytga faqat o'z kodi bilan kiradi va ism yozmaydi.</p>
       <form id="stf">
-        <label for="stlines">Har qatorga bitta: Familiya Ism</label>
-        <textarea id="stlines" rows="4" placeholder="Karimov Aziz&#10;Toshmatova Dilnoza&#10;Rahimov Jasur"></textarea>
+        <label for="stlines">Har qatorga bitta: Familiya Ism Kod</label>
+        <textarea id="stlines" rows="4" placeholder="Gulomov Ulugbek 147&#10;Karimov Aziz 148&#10;Toshmatova Dilnoza 149"></textarea>
+        <div class="mute" style="font-size:13px;margin-top:4px">Kodni yozmasangiz, avtomatik beriladi. Kod — raqam yoki harf-raqam (masalan 147, A12).</div>
         <button class="full" type="submit">Qo'shish va kod berish</button>
         <div id="stmsg" class="msg hidden"></div>
       </form>
@@ -201,7 +202,7 @@
     $('students').innerHTML = list.map((x) => `
       <li data-sid="${esc(x.id)}"><div><span style="font-weight:600">${esc(x.lastName)} ${esc(x.firstName)}</span>
         <div class="scode">${esc(x.code)}</div></div>
-        <div class="acts"><button class="ghost" data-newcode>Yangi kod</button><button class="danger" data-sdel>O'chirish</button></div></li>`).join('')
+        <div class="acts"><button class="ghost" data-codeedit>Kodni o'zgartirish</button><button class="danger" data-sdel>O'chirish</button></div></li>`).join('')
       || (students.length ? '<li class="mute">Topilmadi</li>' : '');
   }
   // Topshirmaganlar: ro'yxatdagi, lekin shu kod bo'yicha yubormagan o'quvchilar
@@ -221,7 +222,7 @@
     try {
       const r = await api('/api/admin/students', { method: 'POST', body: JSON.stringify({ lines: $('stlines').value }) });
       $('stlines').value = '';
-      m.textContent = `${r.added.length} ta o'quvchi qo'shildi` + (r.skipped.length ? `. O'tkazib yuborildi (takror yoki ismi yo'q): ${r.skipped.join(', ')}` : '');
+      m.textContent = `${r.added.length} ta o'quvchi qo'shildi` + (r.skipped.length ? `. O'tkazib yuborildi: ${r.skipped.join(', ')}` : '');
       m.className = 'msg ' + (r.skipped.length ? 'err' : 'ok');
       load();
     } catch (err) { if (err.message !== 'auth') { m.textContent = err.message; m.className = 'msg err'; } }
@@ -236,6 +237,22 @@
   $('students').addEventListener('click', async (e) => {
     const li = e.target.closest('li[data-sid]'); if (!li) return;
     const id = li.dataset.sid;
+    if (e.target.closest('[data-codeedit]')) {
+      if (li.querySelector('.dlform')) return;
+      const f = document.createElement('div'); f.className = 'dlform';
+      f.innerHTML = `<input class="code-in" maxlength="12" placeholder="Yangi kod, masalan 147" aria-label="Yangi kod" value="${esc(li.querySelector('.scode').textContent)}"><button type="button" data-codesave>Saqlash</button><button type="button" class="ghost" data-codeauto>Avtomatik</button><div class="msg err hidden" style="flex-basis:100%;margin:0"></div>`;
+      li.appendChild(f); const inp = f.querySelector('input'); inp.focus(); inp.select();
+      return;
+    }
+    const cs = e.target.closest('[data-codesave],[data-codeauto]');
+    if (cs) {
+      const f = li.querySelector('.dlform');
+      try {
+        await api('/api/admin/students/' + id + '/newcode', { method: 'POST', body: JSON.stringify(cs.hasAttribute('data-codeauto') ? {} : { code: f.querySelector('input').value }) });
+        load();
+      } catch (err) { if (err.message !== 'auth') { const m = f.querySelector('.msg'); m.textContent = err.message; m.classList.remove('hidden'); } }
+      return;
+    }
     const del = e.target.closest('[data-sdel]'), nc = e.target.closest('[data-newcode]');
     if (!del && !nc) return;
     const b = del || nc, key = (del ? 'd' : 'n') + id;
