@@ -46,10 +46,33 @@
         <input id="ctitle" placeholder="Masalan: 1-dars uy vazifasi">
         <label for="ccode">Kod (bo'sh qoldirsangiz avtomatik)</label>
         <input id="ccode" class="code-in" placeholder="MAT-01" maxlength="20">
+        <label for="cdl">Oxirgi muddat (ixtiyoriy)</label>
+        <input id="cdl" type="datetime-local">
         <button class="full" type="submit">Kod yaratish</button>
         <div id="cmsg" class="msg err hidden"></div>
       </form>
       <ul id="codes" class="codes"></ul>
+    </section>
+
+    <section class="card">
+      <h2>Testlar</h2>
+      <p class="mute">O'quvchi javoblarini belgilaydi, natija avtomatik hisoblanadi. Muddat tugagach test yopiladi.</p>
+      <form id="tf">
+        <label for="ttitle">Test nomi</label>
+        <input id="ttitle" placeholder="Masalan: 1-mavzu bo'yicha test">
+        <div class="row2">
+          <div><label for="tcode">Kod (ixtiyoriy)</label><input id="tcode" class="code-in" placeholder="TEST-1" maxlength="20"></div>
+          <div><label for="topt">Variantlar</label><select id="topt"><option value="3">A–C</option><option value="4" selected>A–D</option><option value="5">A–E</option><option value="6">A–F</option></select></div>
+        </div>
+        <label for="tkey">Javob kaliti</label>
+        <textarea id="tkey" rows="3" placeholder="ABCDA BCDAB … yoki 1A 2B 3C …" style="font-family:ui-monospace,monospace;letter-spacing:.08em"></textarea>
+        <div id="tkeyinfo" class="mute" style="margin-top:4px">0 ta savol</div>
+        <label for="tdl">Oxirgi muddat</label>
+        <input id="tdl" type="datetime-local">
+        <button class="full" type="submit">Test yaratish</button>
+        <div id="tmsg" class="msg err hidden"></div>
+      </form>
+      <ul id="tests" class="codes"></ul>
     </section>
 
     <section class="card">
@@ -85,6 +108,7 @@
     </section>
     </div>
 
+    <div class="col">
     <section class="card">
       <div class="bar">
         <div><label for="fcode">Kod bo'yicha</label><select id="fcode"><option value="">Hammasi</option></select></div>
@@ -100,6 +124,24 @@
       </div>
       <div id="empty" class="empty hidden">Hali hech kim vazifa yubormagan.</div>
     </section>
+
+    <section class="card" id="rescard">
+      <h2>Test natijalari</h2>
+      <div class="bar">
+        <div><label for="rtest">Test</label><select id="rtest"></select></div>
+        <div><label for="rq">Qidirish</label><input id="rq" placeholder="Ism yoki familiya"></div>
+        <button id="rxls" type="button">Excel yuklab olish</button>
+      </div>
+      <div id="rstats" class="stats"></div>
+      <div class="scroll">
+        <table class="stack">
+          <thead><tr><th>Familiya Ism</th><th>Natija</th><th>Vaqt</th><th>Javoblar</th><th></th></tr></thead>
+          <tbody id="rrows"></tbody>
+        </table>
+      </div>
+      <div id="rempty" class="empty hidden">Hali hech kim test topshirmagan.</div>
+    </section>
+    </div>
   </div>
 </main>
 <div id="lb" class="lightbox hidden"><img id="lbimg" alt=""></div>
@@ -128,11 +170,69 @@
   });
   $('logout').addEventListener('click', async () => { await fetch('/api/admin/logout', { method: 'POST' }); showLogin(); });
 
-  let lessons = [];
+  let lessons = [], tests = [], results = [];
+  // ---- testlar
+  const parseKey = (v) => v.toUpperCase().replace(/[^A-F]/g, '');
+  $('tkey').addEventListener('input', () => {
+    const k = parseKey($('tkey').value);
+    $('tkeyinfo').textContent = `${k.length} ta savol` + (k.length ? ': ' + k.replace(/(.{5})/g, '$1 ').trim() : '');
+  });
+  function renderTests() {
+    const sel = $('rtest'), cur = sel.value;
+    sel.innerHTML = tests.length ? tests.slice().reverse().map((t) => `<option value="${esc(t.code)}">${esc(t.code)} — ${esc(t.title)}</option>`).join('') : '<option value="">— test yo\'q —</option>';
+    if (cur && tests.some((t) => t.code === cur)) sel.value = cur;
+    $('tests').innerHTML = tests.length ? tests.slice().reverse().map((t) => `
+      <li data-kind="tests" data-code="${esc(t.code)}" data-dl="${esc(t.deadline || '')}"><div><b>${esc(t.code)}</b> ${pill(t)}
+        <div class="mute">${esc(t.title)} · ${t.key.length} savol · ${t.count} ta natija</div>${dlLine(t)}
+        <div class="key">Kalit: ${esc(t.key.replace(/(.{5})/g, '$1 ').trim())}</div></div>
+        <div class="acts"><button class="ghost" data-tres="${esc(t.code)}">Natijalar</button><button class="ghost" data-dledit>Muddat</button>
+        <button class="ghost" data-ttoggle="${esc(t.code)}" data-active="${t.active}">${t.active ? 'Yopish' : 'Ochish'}</button></div></li>`).join('')
+      : '<li class="mute">Hali test yo\'q.</li>';
+  }
+  function renderResults() {
+    const code = $('rtest').value, q = $('rq').value.trim().toLowerCase();
+    const t = tests.find((x) => x.code === code);
+    const list = results.filter((r) => r.code === code && (!q || (r.lastName + ' ' + r.firstName).toLowerCase().includes(q)))
+      .sort((a, b) => b.correct - a.correct || a.lastName.localeCompare(b.lastName));
+    const avg = list.length ? Math.round(list.reduce((s, r) => s + r.correct / r.total, 0) / list.length * 100) : 0;
+    $('rstats').innerHTML = t ? `<span><b>${list.length}</b>o'quvchi</span><span><b>${avg}%</b>o'rtacha</span><span><b>${list.length ? Math.max(...list.map((r) => r.correct)) : 0}/${t.key.length}</b>eng yuqori</span>` : '';
+    $('rempty').classList.toggle('hidden', list.length > 0);
+    $('rrows').innerHTML = list.map((r) => {
+      const pct = Math.round(r.correct / r.total * 100);
+      const ans = r.answers.split('').map((a, i) => `<span class="${t && a === t.key[i] ? 'ok' : 'no'}" title="${i + 1}-savol: ${esc(a)}${t ? ' (to\'g\'ri: ' + esc(t.key[i]) + ')' : ''}">${esc(a)}</span>`).join('');
+      return `<tr data-id="${esc(r.id)}"><td>${esc(r.lastName)} ${esc(r.firstName)}</td>
+        <td class="t"><b style="color:var(--ink)">${r.correct}/${r.total}</b> · ${pct}%</td>
+        <td class="t">${esc(fmtDT(r.createdAt))}</td><td><div class="ans">${ans}</div></td>
+        <td><button class="danger" data-rdel title="O'chirsangiz, o'quvchi qayta topshira oladi">O'chirish</button></td></tr>`;
+    }).join('');
+  }
+  $('rtest').addEventListener('change', renderResults);
+  $('rq').addEventListener('input', renderResults);
+  $('rxls').addEventListener('click', () => { if ($('rtest').value) location.href = '/api/admin/tests/' + encodeURIComponent($('rtest').value) + '/export.xlsx'; });
+  $('tf').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/admin/tests', { method: 'POST', body: JSON.stringify({ title: $('ttitle').value, code: $('tcode').value, options: $('topt').value, key: $('tkey').value, deadline: fromLocalInput($('tdl').value) }) });
+      ['ttitle', 'tcode', 'tkey', 'tdl'].forEach((id) => { $(id).value = ''; }); $('tkeyinfo').textContent = '0 ta savol'; $('tmsg').classList.add('hidden'); load();
+    } catch (err) { if (err.message !== 'auth') { $('tmsg').textContent = err.message; $('tmsg').classList.remove('hidden'); } }
+  });
+  $('tests').addEventListener('click', async (e) => {
+    const tg = e.target.closest('[data-ttoggle]');
+    if (tg) { await api('/api/admin/tests/' + encodeURIComponent(tg.dataset.ttoggle), { method: 'PATCH', body: JSON.stringify({ active: tg.dataset.active !== 'true' }) }); load(); return; }
+    const rs = e.target.closest('[data-tres]');
+    if (rs) { $('rtest').value = rs.dataset.tres; renderResults(); $('rescard').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  });
+  let pendingR = null;
+  $('rrows').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-rdel]'); if (!b) return;
+    const id = b.closest('tr').dataset.id;
+    if (pendingR !== id) { pendingR = id; b.textContent = 'Aniqmi?'; return; }
+    await api('/api/admin/results/' + id, { method: 'DELETE' }); pendingR = null; load();
+  });
   async function load() {
     let st;
-    [codes, subs, lessons, st] = await Promise.all([api('/api/admin/codes'), api('/api/admin/submissions'), api('/api/admin/lessons'), api('/api/admin/settings')]);
-    renderCodes(); renderRows(); renderLessons();
+    [codes, subs, lessons, st, tests, results] = await Promise.all([api('/api/admin/codes'), api('/api/admin/submissions'), api('/api/admin/lessons'), api('/api/admin/settings'), api('/api/admin/tests'), api('/api/admin/results')]);
+    renderCodes(); renderRows(); renderLessons(); renderTests(); renderResults();
     $('lvurl').value = st.liveUrl || ''; $('lvnote').value = st.liveNote || ''; $('lvon').checked = Boolean(st.liveOn);
   }
 
@@ -141,11 +241,38 @@
     sel.innerHTML = '<option value="">Hammasi</option>' + codes.map((c) => `<option value="${esc(c.code)}">${esc(c.code)} — ${esc(c.title)}</option>`).join('');
     sel.value = cur;
     $('codes').innerHTML = codes.length ? codes.slice().reverse().map((c) => `
-      <li><div><b>${esc(c.code)}</b> <span class="pill ${c.active ? '' : 'off'}">${c.active ? 'ochiq' : 'yopiq'}</span>
-        <div class="mute">${esc(c.title)} · ${c.count} ta topshiriq</div></div>
-        <button class="ghost" data-toggle="${esc(c.code)}" data-active="${c.active}">${c.active ? 'Yopish' : 'Ochish'}</button></li>`).join('')
+      <li data-kind="codes" data-code="${esc(c.code)}" data-dl="${esc(c.deadline || '')}"><div><b>${esc(c.code)}</b> ${pill(c)}
+        <div class="mute">${esc(c.title)} · ${c.count} ta topshiriq</div>${dlLine(c)}</div>
+        <div class="acts"><button class="ghost" data-dledit>Muddat</button>
+        <button class="ghost" data-toggle="${esc(c.code)}" data-active="${c.active}">${c.active ? 'Yopish' : 'Ochish'}</button></div></li>`).join('')
       : '<li class="mute">Hali kod yo\'q. Yuqorida yarating.</li>';
   }
+
+  // ---- muddat yordamchilari
+  const expired = (x) => x.deadline && Date.parse(x.deadline) <= Date.now();
+  const fmtDT = (iso) => new Date(iso).toLocaleString('uz-UZ', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const toLocalInput = (iso) => { if (!iso) return ''; const d = new Date(iso); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+  const fromLocalInput = (v) => (v ? new Date(v).toISOString() : '');
+  const pill = (x) => !x.active ? '<span class="pill off">yopiq</span>' : expired(x) ? '<span class="pill late">muddati tugagan</span>' : '<span class="pill">ochiq</span>';
+  const dlLine = (x) => x.deadline ? `<div class="dl ${expired(x) ? 'late' : ''}">⏰ ${expired(x) ? 'Tugagan' : 'Muddat'}: ${esc(fmtDT(x.deadline))}</div>` : '<div class="dl mute">Muddatsiz</div>';
+  // "Muddat" tugmasi: ro'yxat ichida kichik tahrirlash qatori
+  document.addEventListener('click', async (e) => {
+    const ed = e.target.closest('[data-dledit]');
+    if (ed) {
+      const li = ed.closest('li');
+      if (li.querySelector('.dlform')) return;
+      const f = document.createElement('div'); f.className = 'dlform';
+      f.innerHTML = `<input type="datetime-local" value="${esc(toLocalInput(li.dataset.dl))}" aria-label="Oxirgi muddat"><button type="button" data-dlsave>Saqlash</button><button type="button" class="ghost" data-dlclear>Muddatsiz</button>`;
+      li.appendChild(f); f.querySelector('input').focus();
+      return;
+    }
+    const sv = e.target.closest('[data-dlsave],[data-dlclear]');
+    if (sv) {
+      const li = sv.closest('li');
+      const v = sv.hasAttribute('data-dlclear') ? '' : fromLocalInput(li.querySelector('.dlform input').value);
+      try { await api(`/api/admin/${li.dataset.kind}/${encodeURIComponent(li.dataset.code)}`, { method: 'PATCH', body: JSON.stringify({ deadline: v }) }); load(); } catch {}
+    }
+  });
 
   function filtered() {
     const f = $('fcode').value, q = $('q').value.trim().toLowerCase();
@@ -218,8 +345,8 @@
   $('cf').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      await api('/api/admin/codes', { method: 'POST', body: JSON.stringify({ title: $('ctitle').value, code: $('ccode').value }) });
-      $('ctitle').value = ''; $('ccode').value = ''; $('cmsg').classList.add('hidden'); load();
+      await api('/api/admin/codes', { method: 'POST', body: JSON.stringify({ title: $('ctitle').value, code: $('ccode').value, deadline: fromLocalInput($('cdl').value) }) });
+      $('ctitle').value = ''; $('ccode').value = ''; $('cdl').value = ''; $('cmsg').classList.add('hidden'); load();
     } catch (err) { if (err.message !== 'auth') { $('cmsg').textContent = err.message; $('cmsg').classList.remove('hidden'); } }
   });
   $('codes').addEventListener('click', async (e) => {

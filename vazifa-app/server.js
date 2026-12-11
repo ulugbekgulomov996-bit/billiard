@@ -19,7 +19,7 @@ fs.mkdirSync(TMP_DIR, { recursive: true });
 const store = createStore(process.env, DATA_DIR);
 
 // ---------- JSON baza (xotirada, har o'zgarishda saqlanadi) ----------
-let db = { codes: [], submissions: [], lessons: [], settings: {} };
+let db = { codes: [], submissions: [], lessons: [], settings: {}, tests: [], results: [] };
 let chain = Promise.resolve();
 function save() {
   const json = JSON.stringify(db);
@@ -34,6 +34,13 @@ const h = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((e) => {
 });
 // Faqat https havolalar (Telegram, YouTube va h.k.)
 const safeUrl = (u) => { try { const x = new URL(String(u || '').trim()); return x.protocol === 'https:' ? x.href : ''; } catch { return ''; } };
+// Muddat: ISO vaqt yoki bo'sh. Muddati o'tgan yoki yopilgan narsa qabul qilinmaydi.
+const parseDeadline = (v) => { if (!v) return ''; const d = new Date(v); return isNaN(d) ? null : d.toISOString(); };
+const isOpen = (x) => Boolean(x && x.active && (!x.deadline || Date.parse(x.deadline) > Date.now()));
+const closedMsg = (x, what) => (x && x.active && x.deadline && Date.parse(x.deadline) <= Date.now()
+  ? `${what} muddati tugagan. Endi qabul qilinmaydi`
+  : `Kod noto'g'ri yoki ${what.toLowerCase()} yopilgan`);
+const personKey = (ln, fn) => (ln + ' ' + fn).toLowerCase().replace(/[ʻʼ'`‘’]/g, '').replace(/\s+/g, ' ').trim();
 const norm = (s) => String(s || '').trim().toUpperCase();
 const clean = (s, max = 80) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, max);
 
@@ -90,8 +97,8 @@ app.get('/api/config', (req, res) => res.json({ maxMb: MAX_MB }));
 
 app.get('/api/code/:code', (req, res) => {
   const c = db.codes.find((x) => x.code === norm(req.params.code));
-  if (!c || !c.active) return res.status(404).json({ error: 'Bunday kod topilmadi yoki yopilgan' });
-  res.json({ code: c.code, title: c.title });
+  if (!isOpen(c)) return res.status(404).json({ error: c ? closedMsg(c, 'Vazifa') : 'Bunday kod topilmadi' });
+  res.json({ code: c.code, title: c.title, deadline: c.deadline || '' });
 });
 
 // O'quvchi: vazifa yuborish
@@ -110,7 +117,7 @@ app.post('/api/submit', (req, res) => {
     const firstName = clean(req.body.firstName);
     const lastName = clean(req.body.lastName);
     const c = db.codes.find((x) => x.code === code);
-    if (!c || !c.active) return fail(400, 'Kod noto\'g\'ri yoki vazifa yopilgan');
+    if (!isOpen(c)) return fail(400, closedMsg(c, 'Vazifa'));
     if (!firstName || !lastName) return fail(400, 'Ism va familiyani kiriting');
     if (!files.length) return fail(400, 'Kamida bitta rasm joylang');
     h(async () => {
@@ -149,7 +156,7 @@ app.post('/api/submit', (req, res) => {
 // O'quvchi sahifasi uchun: jonli dars havolasi va dars yozuvlari
 app.get('/api/public', (req, res) => {
   const st = db.settings;
-  const open = new Set(db.codes.filter((c) => c.active).map((c) => c.code));
+  const open = new Set(db.codes.filter(isOpen).map((c) => c.code));
   res.json({
     live: st.liveUrl ? { url: st.liveUrl, note: st.liveNote || '', on: Boolean(st.liveOn) } : null,
     lessons: db.lessons
@@ -158,6 +165,38 @@ app.get('/api/public', (req, res) => {
       .map((l) => ({ id: l.id, title: l.title, date: l.date, url: l.url, code: l.code, codeOpen: open.has(l.code) })),
   });
 });
+
+// ---------- Testlar (o'quvchi) ----------
+// Kalit: "ABCDA..." — har bir harf bitta savolning to'g'ri javobi
+const parseKey = (v) => String(v || '').toUpperCase().replace(/[^A-F]/g, '');
+const testInfo = (t) => ({ code: t.code, title: t.title, total: t.key.length, options: t.options, deadline: t.deadline || '' });
+app.get('/api/test/:code', (req, res) => {
+  const t = db.tests.find((x) => x.code === norm(req.params.code));
+  if (!isOpen(t)) return res.status(404).json({ error: t ? closedMsg(t, 'Test') : 'Bunday test kodi topilmadi' });
+  res.json(testInfo(t));
+});
+app.post('/api/test/submit', h(async (req, res) => {
+  const t = db.tests.find((x) => x.code === norm(req.body.code));
+  if (!isOpen(t)) return res.status(400).json({ error: t ? closedMsg(t, 'Test') : 'Bunday test kodi topilmadi' });
+  const firstName = clean(req.body.firstName);
+  const lastName = clean(req.body.lastName);
+  if (!firstName || !lastName) return res.status(400).json({ error: 'Ism va familiyani kiriting' });
+  const who = personKey(lastName, firstName);
+  if (db.results.some((r) => r.code === t.code && personKey(r.lastName, r.firstName) === who)) {
+    return res.status(409).json({ error: 'Siz bu testni allaqachon topshirgansiz. Qayta topshirish uchun o\'qituvchiga murojaat qiling' });
+  }
+  const letters = 'ABCDEF'.slice(0, t.options);
+  const raw = Array.isArray(req.body.answers) ? req.body.answers : [];
+  const answers = t.key.split('').map((_, i) => {
+    const v = String(raw[i] || '').trim().toUpperCase();
+    return v.length === 1 && letters.includes(v) ? v : '-';
+  }).join('');
+  const correct = answers.split('').filter((a, i) => a === t.key[i]).length;
+  const r = { id: crypto.randomUUID(), code: t.code, firstName, lastName, answers, correct, total: t.key.length, createdAt: new Date().toISOString() };
+  db.results.push(r);
+  try { await save(); } catch (e) { db.results = db.results.filter((x) => x !== r); throw e; }
+  res.json({ correct, total: r.total, percent: Math.round((correct / r.total) * 100) });
+}));
 
 // ---------- Admin ----------
 app.post('/api/admin/login', (req, res) => {
@@ -189,8 +228,10 @@ app.get('/api/admin/codes', requireAdmin, (req, res) => {
 app.post('/api/admin/codes', requireAdmin, h(async (req, res) => {
   let code = norm(req.body.code).replace(/[^A-Z0-9-]/g, '').slice(0, 20);
   if (!code) code = crypto.randomBytes(3).toString('hex').toUpperCase();
-  if (db.codes.some((c) => c.code === code)) return res.status(400).json({ error: 'Bu kod allaqachon bor' });
-  const c = { code, title: clean(req.body.title, 120) || 'Vazifa', active: true, createdAt: new Date().toISOString() };
+  if (db.codes.some((c) => c.code === code) || db.tests.some((t) => t.code === code)) return res.status(400).json({ error: 'Bu kod allaqachon bor' });
+  const deadline = parseDeadline(req.body.deadline);
+  if (deadline === null) return res.status(400).json({ error: 'Muddat noto\'g\'ri' });
+  const c = { code, title: clean(req.body.title, 120) || 'Vazifa', active: true, deadline, createdAt: new Date().toISOString() };
   db.codes.push(c);
   await save();
   res.json(c);
@@ -200,8 +241,100 @@ app.patch('/api/admin/codes/:code', requireAdmin, h(async (req, res) => {
   if (!c) return res.status(404).json({ error: 'Topilmadi' });
   if (typeof req.body.active === 'boolean') c.active = req.body.active;
   if (req.body.title !== undefined) c.title = clean(req.body.title, 120) || c.title;
+  if (req.body.deadline !== undefined) {
+    const d = parseDeadline(req.body.deadline);
+    if (d === null) return res.status(400).json({ error: 'Muddat noto\'g\'ri' });
+    c.deadline = d;
+  }
   await save();
   res.json(c);
+}));
+
+// Testlar
+app.get('/api/admin/tests', requireAdmin, (req, res) => {
+  res.json(db.tests.map((t) => ({ ...t, open: isOpen(t), count: db.results.filter((r) => r.code === t.code).length })));
+});
+app.post('/api/admin/tests', requireAdmin, h(async (req, res) => {
+  let code = norm(req.body.code).replace(/[^A-Z0-9-]/g, '').slice(0, 20);
+  if (!code) code = 'T' + crypto.randomBytes(2).toString('hex').toUpperCase();
+  if (db.tests.some((t) => t.code === code) || db.codes.some((c) => c.code === code)) return res.status(400).json({ error: 'Bu kod allaqachon bor' });
+  const options = [3, 4, 5, 6].includes(Number(req.body.options)) ? Number(req.body.options) : 4;
+  const key = parseKey(req.body.key);
+  if (!key.length) return res.status(400).json({ error: 'Javob kalitini kiriting, masalan: ABCDA BCDAB' });
+  if (key.length > 200) return res.status(400).json({ error: 'Ko\'pi bilan 200 ta savol' });
+  const bad = key.split('').find((k) => !'ABCDEF'.slice(0, options).includes(k));
+  if (bad) return res.status(400).json({ error: `Kalitda «${bad}» bor, lekin variantlar ${'ABCDEF'.slice(0, options).split('').join(', ')}` });
+  const deadline = parseDeadline(req.body.deadline);
+  if (deadline === null) return res.status(400).json({ error: 'Muddat noto\'g\'ri' });
+  const t = { code, title: clean(req.body.title, 120) || 'Test', key, options, deadline, active: true, createdAt: new Date().toISOString() };
+  db.tests.push(t);
+  await save();
+  res.json(t);
+}));
+app.patch('/api/admin/tests/:code', requireAdmin, h(async (req, res) => {
+  const t = db.tests.find((x) => x.code === norm(req.params.code));
+  if (!t) return res.status(404).json({ error: 'Topilmadi' });
+  if (typeof req.body.active === 'boolean') t.active = req.body.active;
+  if (req.body.deadline !== undefined) {
+    const d = parseDeadline(req.body.deadline);
+    if (d === null) return res.status(400).json({ error: 'Muddat noto\'g\'ri' });
+    t.deadline = d;
+  }
+  await save();
+  res.json(t);
+}));
+app.get('/api/admin/results', requireAdmin, (req, res) => {
+  res.json(db.results.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+});
+app.delete('/api/admin/results/:id', requireAdmin, h(async (req, res) => {
+  const before = db.results.length;
+  db.results = db.results.filter((r) => r.id !== req.params.id);
+  if (db.results.length === before) return res.status(404).json({ error: 'Topilmadi' });
+  await save();
+  res.json({ ok: true });
+}));
+app.get('/api/admin/tests/:code/export.xlsx', requireAdmin, h(async (req, res) => {
+  const t = db.tests.find((x) => x.code === norm(req.params.code));
+  if (!t) return res.status(404).end();
+  const rows = db.results.filter((r) => r.code === t.code)
+    .sort((a, b) => b.correct - a.correct || a.lastName.localeCompare(b.lastName));
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Natijalar');
+  const n = t.key.length;
+  ws.columns = [
+    { header: '№', key: 'n', width: 5 },
+    { header: 'Familiya', key: 'ln', width: 18 },
+    { header: 'Ism', key: 'fn', width: 16 },
+    { header: 'To\'g\'ri', key: 'c', width: 9 },
+    { header: 'Jami', key: 't', width: 7 },
+    { header: 'Foiz', key: 'p', width: 8 },
+    { header: 'Vaqt', key: 'time', width: 19 },
+    ...t.key.split('').map((k, i) => ({ header: `${i + 1} (${k})`, key: 'q' + i, width: 6 })),
+  ];
+  const head = ws.getRow(1);
+  head.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+  head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F5F4A' } };
+  ws.views = [{ state: 'frozen', ySplit: 1, xSplit: 3 }];
+  rows.forEach((r, i) => {
+    const row = ws.addRow({
+      n: i + 1, ln: r.lastName, fn: r.firstName, c: r.correct, t: r.total, p: r.correct / r.total,
+      time: new Date(r.createdAt).toLocaleString('uz-UZ', { timeZone: process.env.TZ || 'Asia/Tashkent' }),
+      ...Object.fromEntries(r.answers.split('').map((a, j) => ['q' + j, a])),
+    });
+    row.getCell('p').numFmt = '0%';
+    for (let j = 0; j < n; j++) {
+      const cell = row.getCell(8 + j);
+      cell.alignment = { horizontal: 'center' };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: r.answers[j] === t.key[j] ? 'FFD7EFDF' : 'FFF8D7D4' } };
+    }
+  });
+  ws.addRow([]);
+  ws.addRow({ ln: 'Kalit:', ...Object.fromEntries(t.key.split('').map((k, j) => ['q' + j, k])) }).font = { bold: true };
+  const name = `test-${t.code}-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+  await wb.xlsx.write(res);
+  res.end();
 }));
 
 // Jonli dars sozlamalari
@@ -331,6 +464,8 @@ app.get(['/qollanma', '/yordam'], (req, res) => { noCache(res); res.sendFile(pat
   const saved = await store.readDb();
   if (saved) db = JSON.parse(saved);
   db.lessons = db.lessons || [];
+  db.tests = db.tests || [];
+  db.results = db.results || [];
   db.settings = db.settings || {};
   app.listen(PORT, () => {
     console.log(`Vazifa ilovasi: http://localhost:${PORT}  (admin: /admin)`);

@@ -31,6 +31,12 @@
     <span class="go">Kirish →</span>
   </a>
 
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" data-tab="vazifa" class="on" aria-selected="true">Vazifa yuborish</button>
+    <button type="button" role="tab" data-tab="test" aria-selected="false">Test topshirish</button>
+  </div>
+
+  <div id="tab-vazifa">
   <form id="f" class="card" novalidate>
     <label for="code">Vazifa kodi</label>
     <input id="code" name="code" class="code-in" autocomplete="off" placeholder="Masalan: MAT-01" required>
@@ -60,6 +66,32 @@
     <p id="doneText" class="mute"></p>
     <button id="again" class="ghost" type="button">Yana vazifa yuborish</button>
   </div>
+  </div>
+
+  <div id="tab-test" class="hidden">
+    <form id="tform" class="card" novalidate>
+      <label for="tcode">Test kodi</label>
+      <input id="tcode" class="code-in" autocomplete="off" placeholder="Masalan: TEST-1">
+      <div id="tinfo" class="task hidden"></div>
+      <div class="row2">
+        <div><label for="tln">Familiya</label><input id="tln" autocomplete="family-name"></div>
+        <div><label for="tfn">Ism</label><input id="tfn" autocomplete="given-name"></div>
+      </div>
+      <div id="qwrap" class="hidden">
+        <div class="qhead"><span>Javoblaringizni belgilang</span><span id="qcount" class="mute"></span></div>
+        <ol id="qs" class="qs"></ol>
+        <button id="tsend" class="full" type="submit">Natijani ko'rish</button>
+      </div>
+      <div id="tmsg" class="msg hidden"></div>
+    </form>
+    <div id="tdone" class="card done hidden">
+      <div id="tscore" class="score"></div>
+      <h2 id="tgrade"></h2>
+      <p id="tdetail" class="mute"></p>
+      <button id="tagain" class="ghost" type="button">Boshqa test</button>
+    </div>
+  </div>
+
   <section id="recs" class="recs hidden">
     <h2>Dars yozuvlari</h2>
     <p class="mute">Darsni o'tkazib yuborgan bo'lsangiz, shu yerdan qayta ko'ring.</p>
@@ -86,6 +118,7 @@
     if (r.ok) {
       const d = await r.json();
       box.textContent = 'Vazifa: ' + d.title;
+      if (d.deadline) box.append(Object.assign(document.createElement('div'), { className: 'dlnote', textContent: '⏰ Oxirgi muddat: ' + fmtDT(d.deadline) + ' (' + left(d.deadline) + ')' }));
       const l = lessons.find((x) => x.code === d.code);
       if (l) {
         const a = Object.assign(document.createElement('a'), { className: 'lesson-link', href: l.url, target: '_blank', rel: 'noopener', textContent: '▶ Shu darsning yozuvini ko\'rish' });
@@ -95,6 +128,101 @@
     }
   }
   $('code').addEventListener('input', () => { clearTimeout(t); t = setTimeout(checkCode, 350); });
+  // ---- vaqt yordamchilari
+  const fmtDT = (iso) => new Date(iso).toLocaleString('uz-UZ', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  function left(iso) {
+    let m = Math.floor((Date.parse(iso) - Date.now()) / 60000);
+    if (m <= 0) return 'tugadi';
+    const d = Math.floor(m / 1440); m -= d * 1440; const h = Math.floor(m / 60); m -= h * 60;
+    return (d ? d + ' kun ' : '') + (h ? h + ' soat ' : '') + (!d ? m + ' daqiqa ' : '') + 'qoldi';
+  }
+
+  // ---- tablar
+  function showTab(name) {
+    document.querySelectorAll('.tabs [data-tab]').forEach((b) => { const on = b.dataset.tab === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    $('tab-vazifa').classList.toggle('hidden', name !== 'vazifa');
+    $('tab-test').classList.toggle('hidden', name !== 'test');
+  }
+  document.querySelectorAll('.tabs [data-tab]').forEach((b) => b.addEventListener('click', () => { showTab(b.dataset.tab); history.replaceState(null, '', b.dataset.tab === 'test' ? '#test' : location.pathname + location.search); }));
+
+  // ---- test
+  let test = null, timer = null;
+  try { $('tln').value = localStorage.getItem('ln') || ''; $('tfn').value = localStorage.getItem('fn') || ''; } catch {}
+  const tshow = (text, ok) => { const m = $('tmsg'); m.textContent = text; m.className = 'msg ' + (ok ? 'ok' : 'err'); };
+  function renderTest() {
+    const qs = $('qs'); qs.replaceChildren();
+    const letters = 'ABCDEF'.slice(0, test.options).split('');
+    for (let i = 0; i < test.total; i++) {
+      const li = document.createElement('li');
+      li.append(Object.assign(document.createElement('span'), { className: 'qn', textContent: i + 1 }));
+      const g = document.createElement('div'); g.className = 'opts'; g.setAttribute('role', 'radiogroup'); g.setAttribute('aria-label', (i + 1) + '-savol');
+      for (const L of letters) {
+        const b = Object.assign(document.createElement('button'), { type: 'button', textContent: L });
+        b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', 'false');
+        b.addEventListener('click', () => {
+          const was = b.classList.contains('on');
+          g.querySelectorAll('button').forEach((x) => { x.classList.remove('on'); x.setAttribute('aria-checked', 'false'); });
+          if (!was) { b.classList.add('on'); b.setAttribute('aria-checked', 'true'); }
+          count();
+        });
+        g.append(b);
+      }
+      li.append(g); qs.append(li);
+    }
+    count();
+  }
+  const answers = () => [...$('qs').children].map((li) => (li.querySelector('button.on') || {}).textContent || '');
+  const count = () => { $('qcount').textContent = `${answers().filter(Boolean).length} / ${test.total}`; };
+  function tick() {
+    if (!test || !test.deadline) return;
+    const box = $('tinfo').querySelector('.dlnote'); if (box) box.textContent = '⏰ Muddat: ' + fmtDT(test.deadline) + ' (' + left(test.deadline) + ')';
+    if (Date.parse(test.deadline) <= Date.now()) { $('qwrap').classList.add('hidden'); tshow('Test muddati tugadi. Endi topshirib bo\'lmaydi'); clearInterval(timer); }
+  }
+  let tt;
+  async function loadTest() {
+    const c = $('tcode').value.trim();
+    test = null; clearInterval(timer); $('tinfo').classList.add('hidden'); $('qwrap').classList.add('hidden'); $('tmsg').className = 'msg hidden';
+    if (c.length < 2) return;
+    const r = await fetch('/api/test/' + encodeURIComponent(c));
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { if (r.status === 404 && /muddat|yopil/i.test(d.error || '')) tshow(d.error); return; }
+    test = d;
+    const box = $('tinfo'); box.textContent = `${d.title} · ${d.total} ta savol`;
+    if (d.deadline) box.append(Object.assign(document.createElement('div'), { className: 'dlnote' }));
+    box.classList.remove('hidden');
+    renderTest(); $('qwrap').classList.remove('hidden');
+    tick(); timer = setInterval(tick, 30000);
+  }
+  $('tcode').addEventListener('input', () => { clearTimeout(tt); tt = setTimeout(loadTest, 400); });
+  $('tform').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!test) return tshow('Test kodini kiriting');
+    const ln = $('tln').value.trim(), fn = $('tfn').value.trim();
+    if (!ln || !fn) return tshow('Familiya va ismingizni yozing');
+    const a = answers(); const empty = a.filter((x) => !x).length;
+    const btn = $('tsend');
+    if (empty && btn.dataset.confirm !== '1') { btn.dataset.confirm = '1'; btn.textContent = `${empty} ta savol belgilanmagan. Baribir yuborish`; return tshow(`${empty} ta savolga javob belgilanmagan. Tekshirib chiqing yoki yana bir marta bosing.`); }
+    btn.disabled = true; btn.textContent = 'Tekshirilmoqda…';
+    try {
+      const r = await fetch('/api/test/submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: test.code, firstName: fn, lastName: ln, answers: a }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Xatolik yuz berdi');
+      try { localStorage.setItem('fn', fn); localStorage.setItem('ln', ln); } catch {}
+      $('tscore').textContent = `${d.correct} / ${d.total}`;
+      $('tgrade').textContent = d.percent >= 86 ? `A'lo! ${d.percent}%` : d.percent >= 71 ? `Yaxshi — ${d.percent}%` : d.percent >= 56 ? `Qoniqarli — ${d.percent}%` : `${d.percent}% — yana harakat qiling`;
+      $('tdetail').textContent = `${ln} ${fn}, «${test.title}» testi natijangiz o'qituvchiga yuborildi.`;
+      $('tform').classList.add('hidden'); $('tdone').classList.remove('hidden'); clearInterval(timer);
+    } catch (err) { tshow(err.message); }
+    finally { btn.disabled = false; btn.dataset.confirm = ''; btn.textContent = 'Natijani ko\'rish'; }
+  });
+  $('tagain').addEventListener('click', () => {
+    $('tcode').value = ''; test = null; $('tinfo').classList.add('hidden'); $('qwrap').classList.add('hidden'); $('tmsg').className = 'msg hidden';
+    $('tdone').classList.add('hidden'); $('tform').classList.remove('hidden'); $('tcode').focus();
+  });
+  const tp = new URLSearchParams(location.search).get('test');
+  if (tp) { $('tcode').value = tp.toUpperCase(); showTab('test'); loadTest(); }
+  else if (location.hash === '#test') showTab('test');
+
   // Jonli dars va yozuvlar
   let lessons = [];
   const fmtDate = (d) => { if (!d) return ''; const [y, m, dd] = d.split('-'); return `${dd}.${m}.${y}`; };

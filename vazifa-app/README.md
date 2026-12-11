@@ -2,6 +2,8 @@
 
 Onlayn darsda o'quvchilarning vazifalarini qabul qiladi va tekshirishga yordam beradi.
 
+**Testlar:** admin test yaratadi: nomi, kodi, variantlar soni (A–C … A–F), javob kaliti (`ABCDA BCDAB` yoki `1A 2B 3C`) va oxirgi muddat. O'quvchi «Test topshirish» bo'limida kodni yozadi, javoblarni belgilaydi va natijani darhol ko'radi. Har bir o'quvchi testni bir marta topshiradi: admin natijani o'chirsa, qayta topshirishi mumkin bo'ladi. Admin panelda har bir javob to'g'ri yoki noto'g'riligi ko'rinadi, Excel faylda ham ranglab ko'rsatiladi. Muddat tugagach test o'zi yopiladi. Oddiy vazifalarga ham muddat qo'yish mumkin.
+
 **Qanday ishlaydi:**
 1. O'qituvchi `/admin` sahifasida vazifa kodini yaratadi (masalan `MAT-01`).
 2. O'quvchi bosh sahifada shu kodni, familiyasi va ismini yozadi va vazifa rasmini (5 tagacha) joylaydi. Har qanday rasm fayli qabul qilinadi (JPG, PNG, HEIC, WEBP, GIF, BMP, TIFF, AVIF), har biri 100 MB gacha. Yuklash jarayoni foizda ko'rinib turadi, noto'g'ri fayl tanlansa darhol ogohlantiriladi.
