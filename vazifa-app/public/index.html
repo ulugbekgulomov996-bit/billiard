@@ -78,7 +78,10 @@
         <div><label for="tfn">Ism</label><input id="tfn" autocomplete="given-name"></div>
       </div>
       <div id="qwrap" class="hidden">
-        <div class="qhead"><span>Javoblaringizni belgilang</span><span id="qcount" class="mute"></span></div>
+        <label for="tquick">Javoblaringizni yozing</label>
+        <input id="tquick" class="code-in" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Masalan: ABCDA BCDAB">
+        <div class="mute" style="font-size:13px;margin-top:4px">Yozganingiz pastdagi jadvalga tushadi. Jadvaldan bosib tuzatsangiz ham bo'ladi.</div>
+        <div class="qhead"><span>Javoblar</span><span id="qcount" class="mute"></span></div>
         <ol id="qs" class="qs"></ol>
         <button id="tsend" class="full" type="submit">Natijani ko'rish</button>
       </div>
@@ -171,6 +174,20 @@
     }
     count();
   }
+  function setAnswer(i, L) {
+    const g = $('qs').children[i]; if (!g) return;
+    g.querySelectorAll('button').forEach((x) => { const on = x.textContent === L; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); });
+  }
+  $('tquick').addEventListener('input', () => {
+    if (!test) return;
+    const ok = 'ABCDEF'.slice(0, test.options);
+    // "1A 2B" yoki "AB CD" — faqat harflarni olamiz; "-" yoki "_" bo'sh savol
+    const v = $('tquick').value.toUpperCase().replace(/[^A-F\-_]/g, '').slice(0, test.total);
+    for (let i = 0; i < test.total; i++) setAnswer(i, ok.includes(v[i]) ? v[i] : '');
+    count();
+  });
+  const syncQuick = () => { if (test) $('tquick').value = answers().map((a) => a || '-').join('').replace(/-+$/, '').replace(/(.{5})/g, '$1 ').trim(); };
+  $('qs').addEventListener('click', (e) => { if (e.target.closest('button')) syncQuick(); });
   const answers = () => [...$('qs').children].map((li) => (li.querySelector('button.on') || {}).textContent || '');
   const count = () => { $('qcount').textContent = `${answers().filter(Boolean).length} / ${test.total}`; };
   function tick() {
@@ -190,6 +207,7 @@
     const box = $('tinfo'); box.textContent = `${d.title} · ${d.total} ta savol`;
     if (d.deadline) box.append(Object.assign(document.createElement('div'), { className: 'dlnote' }));
     box.classList.remove('hidden');
+    $('tquick').value = '';
     renderTest(); $('qwrap').classList.remove('hidden');
     tick(); timer = setInterval(tick, 30000);
   }
