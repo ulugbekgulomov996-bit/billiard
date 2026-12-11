@@ -123,3 +123,15 @@ textarea{resize:vertical}
 .opts button{min-height:42px;width:46px;padding:0;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:10px;font-weight:700}
 .opts button.on{background:var(--green);color:#fff;border-color:var(--green)}
 .score{font-size:52px;font-weight:800;line-height:1;color:var(--green);font-variant-numeric:tabular-nums;margin-bottom:6px}
+.scode{font-family:ui-monospace,Consolas,monospace;font-weight:700;letter-spacing:.12em;color:var(--green);font-size:15px}
+.miss{margin:0 0 12px;background:#fff7e6;border:1px solid #f1dcb2;border-radius:10px;padding:0 12px}
+.miss summary{cursor:pointer;font-weight:600;color:#8a4b00;padding:10px 0;font-size:14px}
+.miss div{padding:0 0 10px;font-size:14px;line-height:1.6}
+.login h2{margin-bottom:4px}
+.hello{display:flex;align-items:center;gap:12px;margin:0 0 16px;padding:12px 14px;background:var(--green2);border:1px solid #c5ddd0;border-radius:14px}
+.hello .wave{font-size:28px;line-height:1}
+.hello>div{flex:1}
+.hello b{display:block;font-size:18px;color:var(--green);line-height:1.25}
+.hello small{display:block;color:var(--mute);font-size:13px}
+.hello small span{font-family:ui-monospace,Consolas,monospace;font-weight:700;letter-spacing:.1em;color:var(--ink)}
+.hello button{flex:none;min-height:40px;padding:0 12px;font-size:14px}

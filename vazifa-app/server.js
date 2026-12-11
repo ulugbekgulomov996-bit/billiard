@@ -19,7 +19,7 @@ fs.mkdirSync(TMP_DIR, { recursive: true });
 const store = createStore(process.env, DATA_DIR);
 
 // ---------- JSON baza (xotirada, har o'zgarishda saqlanadi) ----------
-let db = { codes: [], submissions: [], lessons: [], settings: {}, tests: [], results: [] };
+let db = { codes: [], submissions: [], lessons: [], settings: {}, tests: [], results: [], students: [] };
 let chain = Promise.resolve();
 function save() {
   const json = JSON.stringify(db);
@@ -55,6 +55,35 @@ function isAdmin(req) {
   const good = sign(exp);
   return sig.length === good.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(good));
 }
+// ---------- O'quvchi sessiyasi (shaxsiy kod bilan kirish) ----------
+const ALPH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 0/O, 1/I adashmasligi uchun
+function newStudentCode() {
+  for (;;) {
+    const c = Array.from(crypto.randomBytes(5), (b) => ALPH[b % ALPH.length]).join('');
+    if (!db.students.some((s) => s.code === c)) return c;
+  }
+}
+const rosterOn = () => db.students.length > 0;
+function getStudent(req) {
+  const m = /(?:^|;\s*)stu=([^;]+)/.exec(req.headers.cookie || '');
+  if (!m) return null;
+  const [id, sig] = decodeURIComponent(m[1]).split('.');
+  const good = id && crypto.createHmac('sha256', SECRET).update('stu:' + id).digest('hex');
+  if (!sig || sig.length !== good.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(good))) return null;
+  return db.students.find((s) => s.id === id) || null;
+}
+// Kim yubormoqda: ro'yxat bo'lsa — kirgan o'quvchi, aks holda yozilgan ism
+function whoIs(req) {
+  if (rosterOn()) {
+    const st = getStudent(req);
+    return st ? { studentId: st.id, firstName: st.firstName, lastName: st.lastName } : { error: 'Avval shaxsiy kodingiz bilan kiring' };
+  }
+  const firstName = clean(req.body.firstName);
+  const lastName = clean(req.body.lastName);
+  return firstName && lastName ? { firstName, lastName } : { error: 'Ism va familiyani kiriting' };
+}
+const failedLogins = new Map(); // ip -> [vaqtlar]
+
 function requireAdmin(req, res, next) {
   if (isAdmin(req)) return next();
   res.status(401).json({ error: 'Admin sifatida kiring' });
@@ -114,11 +143,11 @@ app.post('/api/submit', (req, res) => {
       return fail(400, 'Yuklashda xato: ' + err.message);
     }
     const code = norm(req.body.code);
-    const firstName = clean(req.body.firstName);
-    const lastName = clean(req.body.lastName);
+    const who = whoIs(req);
     const c = db.codes.find((x) => x.code === code);
     if (!isOpen(c)) return fail(400, closedMsg(c, 'Vazifa'));
-    if (!firstName || !lastName) return fail(400, 'Ism va familiyani kiriting');
+    if (who.error) return fail(rosterOn() ? 401 : 400, who.error);
+    const { firstName, lastName, studentId } = who;
     if (!files.length) return fail(400, 'Kamida bitta rasm joylang');
     h(async () => {
       const done = [];
@@ -137,6 +166,7 @@ app.post('/api/submit', (req, res) => {
         code,
         firstName,
         lastName,
+        ...(studentId ? { studentId } : {}),
         images: files.map((f) => f.filename),
         createdAt: new Date().toISOString(),
         grade: '',
@@ -178,11 +208,11 @@ app.get('/api/test/:code', (req, res) => {
 app.post('/api/test/submit', h(async (req, res) => {
   const t = db.tests.find((x) => x.code === norm(req.body.code));
   if (!isOpen(t)) return res.status(400).json({ error: t ? closedMsg(t, 'Test') : 'Bunday test kodi topilmadi' });
-  const firstName = clean(req.body.firstName);
-  const lastName = clean(req.body.lastName);
-  if (!firstName || !lastName) return res.status(400).json({ error: 'Ism va familiyani kiriting' });
+  const me = whoIs(req);
+  if (me.error) return res.status(rosterOn() ? 401 : 400).json({ error: me.error });
+  const { firstName, lastName, studentId } = me;
   const who = personKey(lastName, firstName);
-  if (db.results.some((r) => r.code === t.code && personKey(r.lastName, r.firstName) === who)) {
+  if (db.results.some((r) => r.code === t.code && (studentId ? r.studentId === studentId : personKey(r.lastName, r.firstName) === who))) {
     return res.status(409).json({ error: 'Siz bu testni allaqachon topshirgansiz. Qayta topshirish uchun o\'qituvchiga murojaat qiling' });
   }
   const letters = 'ABCDEF'.slice(0, t.options);
@@ -192,11 +222,36 @@ app.post('/api/test/submit', h(async (req, res) => {
     return v.length === 1 && letters.includes(v) ? v : '-';
   }).join('');
   const correct = answers.split('').filter((a, i) => a === t.key[i]).length;
-  const r = { id: crypto.randomUUID(), code: t.code, firstName, lastName, answers, correct, total: t.key.length, createdAt: new Date().toISOString() };
+  const r = { id: crypto.randomUUID(), code: t.code, firstName, lastName, ...(studentId ? { studentId } : {}), answers, correct, total: t.key.length, createdAt: new Date().toISOString() };
   db.results.push(r);
   try { await save(); } catch (e) { db.results = db.results.filter((x) => x !== r); throw e; }
   res.json({ correct, total: r.total, percent: Math.round((correct / r.total) * 100) });
 }));
+
+// O'quvchi: kirish / chiqish
+app.get('/api/student/me', (req, res) => {
+  const st = getStudent(req);
+  res.json({ required: rosterOn(), student: st ? { firstName: st.firstName, lastName: st.lastName, code: st.code } : null });
+});
+app.post('/api/student/login', (req, res) => {
+  const ip = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress;
+  const now = Date.now();
+  const recent = (failedLogins.get(ip) || []).filter((t) => now - t < 10 * 60000);
+  if (recent.length >= 15) return res.status(429).json({ error: 'Juda ko\'p urinish. 10 daqiqadan keyin qayta urinib ko\'ring' });
+  const code = String(req.body.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const st = db.students.find((s) => s.code === code);
+  if (!st) {
+    recent.push(now); failedLogins.set(ip, recent);
+    return res.status(404).json({ error: 'Bunday kod topilmadi. Kodni o\'qituvchingizdan so\'rang' });
+  }
+  const sig = crypto.createHmac('sha256', SECRET).update('stu:' + st.id).digest('hex');
+  res.setHeader('Set-Cookie', `stu=${encodeURIComponent(st.id + '.' + sig)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${180 * 86400}`);
+  res.json({ firstName: st.firstName, lastName: st.lastName, code: st.code });
+});
+app.post('/api/student/logout', (req, res) => {
+  res.setHeader('Set-Cookie', 'stu=; HttpOnly; Path=/; Max-Age=0');
+  res.json({ ok: true });
+});
 
 // ---------- Admin ----------
 app.post('/api/admin/login', (req, res) => {
@@ -248,6 +303,57 @@ app.patch('/api/admin/codes/:code', requireAdmin, h(async (req, res) => {
   }
   await save();
   res.json(c);
+}));
+
+// O'quvchilar ro'yxati
+app.get('/api/admin/students', requireAdmin, (req, res) => res.json(db.students));
+app.post('/api/admin/students', requireAdmin, h(async (req, res) => {
+  // Har qatorda bitta o'quvchi: "Familiya Ism" (ism bir necha so'z bo'lishi mumkin)
+  const lines = String(req.body.lines || '').split(/\r?\n/).map((l) => clean(l.replace(/^\s*\d+[.)]?\s*/, ''), 120)).filter(Boolean);
+  if (!lines.length) return res.status(400).json({ error: 'Har qatorga bitta o\'quvchi yozing: Familiya Ism' });
+  if (db.students.length + lines.length > 1000) return res.status(400).json({ error: 'Ko\'pi bilan 1000 o\'quvchi' });
+  const added = [], skipped = [];
+  for (const l of lines) {
+    const [lastName, ...rest] = l.split(' ');
+    const firstName = rest.join(' ');
+    if (!firstName) { skipped.push(l); continue; }
+    if (db.students.some((s) => personKey(s.lastName, s.firstName) === personKey(lastName, firstName))) { skipped.push(l); continue; }
+    const st = { id: crypto.randomUUID(), code: newStudentCode(), lastName, firstName, createdAt: new Date().toISOString() };
+    db.students.push(st); added.push(st);
+  }
+  if (added.length) await save();
+  res.json({ added, skipped });
+}));
+app.delete('/api/admin/students/:id', requireAdmin, h(async (req, res) => {
+  const before = db.students.length;
+  db.students = db.students.filter((s) => s.id !== req.params.id);
+  if (db.students.length === before) return res.status(404).json({ error: 'Topilmadi' });
+  await save();
+  res.json({ ok: true });
+}));
+app.post('/api/admin/students/:id/newcode', requireAdmin, h(async (req, res) => {
+  const st = db.students.find((s) => s.id === req.params.id);
+  if (!st) return res.status(404).json({ error: 'Topilmadi' });
+  st.code = newStudentCode(); // eski kirishlar ham bekor bo'ladi:
+  const old = st.id; st.id = crypto.randomUUID();
+  db.submissions.forEach((x) => { if (x.studentId === old) x.studentId = st.id; });
+  db.results.forEach((x) => { if (x.studentId === old) x.studentId = st.id; });
+  await save();
+  res.json(st);
+}));
+app.get('/api/admin/students.xlsx', requireAdmin, h(async (req, res) => {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('O\'quvchilar');
+  ws.columns = [{ header: '№', key: 'n', width: 5 }, { header: 'Familiya', key: 'ln', width: 20 }, { header: 'Ism', key: 'fn', width: 18 }, { header: 'Shaxsiy kod', key: 'c', width: 14 }];
+  ws.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+  ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F5F4A' } };
+  db.students.slice().sort((a, b) => a.lastName.localeCompare(b.lastName)).forEach((s, i) => {
+    ws.addRow({ n: i + 1, ln: s.lastName, fn: s.firstName, c: s.code }).getCell('c').font = { bold: true, name: 'Consolas' };
+  });
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', 'attachment; filename="oquvchilar-kodlari.xlsx"');
+  await wb.xlsx.write(res);
+  res.end();
 }));
 
 // Testlar
@@ -466,6 +572,7 @@ app.get(['/qollanma', '/yordam'], (req, res) => { noCache(res); res.sendFile(pat
   db.lessons = db.lessons || [];
   db.tests = db.tests || [];
   db.results = db.results || [];
+  db.students = db.students || [];
   db.settings = db.settings || {};
   app.listen(PORT, () => {
     console.log(`Vazifa ilovasi: http://localhost:${PORT}  (admin: /admin)`);

@@ -23,7 +23,7 @@
     <button id="installClose" class="x" type="button" aria-label="Yopish">×</button>
   </div>
   <h1>Vazifa topshirish</h1>
-  <p class="mute">O'qituvchi bergan kodni, ism-familiyangizni yozing va vazifa rasmini joylang. <a href="/qollanma" style="color:var(--green);font-weight:600">Qanday ishlatiladi?</a></p>
+  <p class="mute">Vazifa rasmini yuboring yoki test javoblaringizni kiriting. <a href="/qollanma" style="color:var(--green);font-weight:600">Qanday ishlatiladi?</a></p>
 
   <a id="live" class="live hidden" href="#" target="_blank" rel="noopener">
     <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg></span>
@@ -31,6 +31,22 @@
     <span class="go">Kirish →</span>
   </a>
 
+  <form id="login" class="card login hidden" novalidate>
+    <h2>Saytga kirish</h2>
+    <p class="mute">O'qituvchingiz bergan shaxsiy kodingizni yozing.</p>
+    <label for="mycode">Shaxsiy kod</label>
+    <input id="mycode" class="code-in" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Masalan: K7P2X" maxlength="12">
+    <button class="full" type="submit">Kirish</button>
+    <div id="lgmsg" class="msg hidden"></div>
+  </form>
+
+  <div id="hello" class="hello hidden">
+    <span class="wave" aria-hidden="true">👋</span>
+    <div><b id="helloName"></b><small>Kodingiz: <span id="helloCode"></span></small></div>
+    <button id="logout" class="ghost" type="button">Chiqish</button>
+  </div>
+
+  <div id="main">
   <div class="tabs" role="tablist">
     <button type="button" role="tab" data-tab="vazifa" class="on" aria-selected="true">Vazifa yuborish</button>
     <button type="button" role="tab" data-tab="test" aria-selected="false">Test topshirish</button>
@@ -42,7 +58,7 @@
     <input id="code" name="code" class="code-in" autocomplete="off" placeholder="Masalan: MAT-01" required>
     <div id="task" class="task hidden"></div>
 
-    <div class="row2">
+    <div class="row2 names">
       <div><label for="lastName">Familiya</label><input id="lastName" name="lastName" autocomplete="family-name" required></div>
       <div><label for="firstName">Ism</label><input id="firstName" name="firstName" autocomplete="given-name" required></div>
     </div>
@@ -73,7 +89,7 @@
       <label for="tcode">Test kodi</label>
       <input id="tcode" class="code-in" autocomplete="off" placeholder="Masalan: TEST-1">
       <div id="tinfo" class="task hidden"></div>
-      <div class="row2">
+      <div class="row2 names">
         <div><label for="tln">Familiya</label><input id="tln" autocomplete="family-name"></div>
         <div><label for="tfn">Ism</label><input id="tfn" autocomplete="given-name"></div>
       </div>
@@ -93,6 +109,8 @@
       <p id="tdetail" class="mute"></p>
       <button id="tagain" class="ghost" type="button">Boshqa test</button>
     </div>
+  </div>
+
   </div>
 
   <section id="recs" class="recs hidden">
@@ -131,6 +149,41 @@
     }
   }
   $('code').addEventListener('input', () => { clearTimeout(t); t = setTimeout(checkCode, 350); });
+  // ---- shaxsiy kod bilan kirish
+  let me = null;
+  function applyMe(required) {
+    const need = required && !me;
+    $('login').classList.toggle('hidden', !need);
+    $('main').classList.toggle('hidden', need);
+    $('hello').classList.toggle('hidden', !me);
+    document.querySelectorAll('.names').forEach((el) => el.classList.toggle('hidden', Boolean(me)));
+    if (me) {
+      const h = new Date().getHours();
+      const greet = h < 11 ? 'Xayrli tong' : h < 18 ? 'Salom' : 'Xayrli kech';
+      $('helloName').textContent = `${greet}, ${me.lastName} ${me.firstName}!`;
+      $('helloCode').textContent = me.code;
+    }
+  }
+  fetch('/api/student/me').then((r) => r.json()).then((d) => { me = d.student; applyMe(d.required); if (d.required && !me) $('mycode').focus(); }).catch(() => {});
+  $('login').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const m = $('lgmsg'), b = $('login').querySelector('button');
+    const code = $('mycode').value.trim();
+    if (!code) { m.textContent = 'Kodingizni yozing'; m.className = 'msg err'; return; }
+    b.disabled = true;
+    try {
+      const r = await fetch('/api/student/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Xatolik');
+      me = d; $('mycode').value = ''; m.className = 'msg hidden'; applyMe(true);
+    } catch (err) { m.textContent = err.message; m.className = 'msg err'; }
+    finally { b.disabled = false; }
+  });
+  $('logout').addEventListener('click', async () => {
+    await fetch('/api/student/logout', { method: 'POST' }).catch(() => {});
+    me = null; applyMe(true); $('mycode').focus();
+  });
+
   // ---- vaqt yordamchilari
   const fmtDT = (iso) => new Date(iso).toLocaleString('uz-UZ', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   function left(iso) {
@@ -216,7 +269,7 @@
     e.preventDefault();
     if (!test) return tshow('Test kodini kiriting');
     const ln = $('tln').value.trim(), fn = $('tfn').value.trim();
-    if (!ln || !fn) return tshow('Familiya va ismingizni yozing');
+    if (!me && (!ln || !fn)) return tshow('Familiya va ismingizni yozing');
     const a = answers(); const empty = a.filter((x) => !x).length;
     const btn = $('tsend');
     if (empty && btn.dataset.confirm !== '1') { btn.dataset.confirm = '1'; btn.textContent = `${empty} ta savol belgilanmagan. Baribir yuborish`; return tshow(`${empty} ta savolga javob belgilanmagan. Tekshirib chiqing yoki yana bir marta bosing.`); }
@@ -228,7 +281,7 @@
       try { localStorage.setItem('fn', fn); localStorage.setItem('ln', ln); } catch {}
       $('tscore').textContent = `${d.correct} / ${d.total}`;
       $('tgrade').textContent = d.percent >= 86 ? `A'lo! ${d.percent}%` : d.percent >= 71 ? `Yaxshi — ${d.percent}%` : d.percent >= 56 ? `Qoniqarli — ${d.percent}%` : `${d.percent}% — yana harakat qiling`;
-      $('tdetail').textContent = `${ln} ${fn}, «${test.title}» testi natijangiz o'qituvchiga yuborildi.`;
+      $('tdetail').textContent = `${me ? me.lastName + ' ' + me.firstName : ln + ' ' + fn}, «${test.title}» testi natijangiz o'qituvchiga yuborildi.`;
       $('tform').classList.add('hidden'); $('tdone').classList.remove('hidden'); clearInterval(timer);
     } catch (err) { tshow(err.message); }
     finally { btn.disabled = false; btn.dataset.confirm = ''; btn.textContent = 'Natijani ko\'rish'; }
@@ -349,7 +402,7 @@
     e.preventDefault();
     const code = $('code').value.trim(), fn = $('firstName').value.trim(), ln = $('lastName').value.trim();
     if (!code) return show('Vazifa kodini kiriting');
-    if (!ln || !fn) return show('Ism va familiyani kiriting');
+    if (!me && (!ln || !fn)) return show('Ism va familiyani kiriting');
     if (!files.length) return show('Kamida bitta rasm joylang');
     const fd = new FormData();
     fd.append('code', code); fd.append('firstName', fn); fd.append('lastName', ln);
@@ -360,7 +413,7 @@
     try {
       await send(fd);
       try { localStorage.setItem('fn', fn); localStorage.setItem('ln', ln); } catch {}
-      $('doneText').textContent = `${ln} ${fn}, "${code.toUpperCase()}" kodi bo'yicha ${files.length} ta rasm yuborildi.`;
+      $('doneText').textContent = `${me ? me.lastName + ' ' + me.firstName : ln + ' ' + fn}, "${code.toUpperCase()}" kodi bo'yicha ${files.length} ta rasm yuborildi.`;
       $('f').classList.add('hidden'); $('done').classList.remove('hidden');
     } catch (err) { show(err.message); }
     finally { $('send').disabled = false; $('send').textContent = 'Yuborish'; $('prog').classList.add('hidden'); }

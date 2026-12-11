@@ -40,6 +40,23 @@
   <div class="grid">
     <div class="col">
     <section class="card">
+      <h2>O'quvchilar <span id="stcount" class="mute" style="font-size:15px;font-weight:400"></span></h2>
+      <p class="mute">Har bir o'quvchiga shaxsiy kod beriladi. Ro'yxat bo'lsa, o'quvchilar saytga faqat o'z kodi bilan kiradi va ism yozmaydi.</p>
+      <form id="stf">
+        <label for="stlines">Har qatorga bitta: Familiya Ism</label>
+        <textarea id="stlines" rows="4" placeholder="Karimov Aziz&#10;Toshmatova Dilnoza&#10;Rahimov Jasur"></textarea>
+        <button class="full" type="submit">Qo'shish va kod berish</button>
+        <div id="stmsg" class="msg hidden"></div>
+      </form>
+      <div id="stacts" class="acts hidden" style="justify-content:flex-start;margin-top:12px">
+        <button id="stcopy" class="ghost" type="button">Kodlarni nusxalash</button>
+        <button id="stxls" class="ghost" type="button">Excel</button>
+        <input id="stq" placeholder="Qidirish" style="flex:1 1 120px;min-height:44px">
+      </div>
+      <ul id="students" class="codes"></ul>
+    </section>
+
+    <section class="card">
       <h2>Vazifa kodlari</h2>
       <form id="cf">
         <label for="ctitle">Vazifa nomi</label>
@@ -116,6 +133,7 @@
         <button id="xls" type="button">Excel yuklab olish</button>
       </div>
       <div id="stats" class="stats"></div>
+      <details id="miss" class="miss hidden"><summary></summary><div></div></details>
       <div class="scroll">
         <table class="stack">
           <thead><tr><th>Kod</th><th>Familiya Ism</th><th>Vaqt</th><th>Rasmlar</th><th>Baho</th><th>Izoh</th><th></th></tr></thead>
@@ -133,6 +151,7 @@
         <button id="rxls" type="button">Excel yuklab olish</button>
       </div>
       <div id="rstats" class="stats"></div>
+      <details id="rmiss" class="miss hidden"><summary></summary><div></div></details>
       <div class="scroll">
         <table class="stack">
           <thead><tr><th>Familiya Ism</th><th>Natija</th><th>Vaqt</th><th>Javoblar</th><th></th></tr></thead>
@@ -170,7 +189,62 @@
   });
   $('logout').addEventListener('click', async () => { await fetch('/api/admin/logout', { method: 'POST' }); showLogin(); });
 
-  let lessons = [], tests = [], results = [];
+  let lessons = [], tests = [], results = [], students = [];
+  // ---- o'quvchilar
+  const pk = (ln, fn) => (ln + ' ' + fn).toLowerCase().replace(/[ʻʼ'`‘’]/g, '').replace(/\s+/g, ' ').trim();
+  const byName = (a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName);
+  function renderStudents() {
+    const q = $('stq').value.trim().toLowerCase();
+    $('stcount').textContent = students.length ? `· ${students.length} ta` : '';
+    $('stacts').classList.toggle('hidden', !students.length);
+    const list = students.filter((x) => !q || (x.lastName + ' ' + x.firstName + ' ' + x.code).toLowerCase().includes(q)).sort(byName);
+    $('students').innerHTML = list.map((x) => `
+      <li data-sid="${esc(x.id)}"><div><span style="font-weight:600">${esc(x.lastName)} ${esc(x.firstName)}</span>
+        <div class="scode">${esc(x.code)}</div></div>
+        <div class="acts"><button class="ghost" data-newcode>Yangi kod</button><button class="danger" data-sdel>O'chirish</button></div></li>`).join('')
+      || (students.length ? '<li class="mute">Topilmadi</li>' : '');
+  }
+  // Topshirmaganlar: ro'yxatdagi, lekin shu kod bo'yicha yubormagan o'quvchilar
+  function renderMissing(el, items, code, what) {
+    if (!students.length || !code) return el.classList.add('hidden');
+    const ids = new Set(items.filter((x) => x.code === code).map((x) => x.studentId).filter(Boolean));
+    const names = new Set(items.filter((x) => x.code === code).map((x) => pk(x.lastName, x.firstName)));
+    const miss = students.filter((x) => !ids.has(x.id) && !names.has(pk(x.lastName, x.firstName))).sort(byName);
+    el.querySelector('summary').textContent = miss.length ? `${what}: ${miss.length} ta o'quvchi — ko'rish` : `Hamma ${what.toLowerCase().replace('topshirmaganlar', 'topshirdi')} ✓`;
+    el.querySelector('div').textContent = miss.map((x) => x.lastName + ' ' + x.firstName).join(', ');
+    el.classList.remove('hidden');
+  }
+  $('stq').addEventListener('input', renderStudents);
+  $('stf').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const m = $('stmsg');
+    try {
+      const r = await api('/api/admin/students', { method: 'POST', body: JSON.stringify({ lines: $('stlines').value }) });
+      $('stlines').value = '';
+      m.textContent = `${r.added.length} ta o'quvchi qo'shildi` + (r.skipped.length ? `. O'tkazib yuborildi (takror yoki ismi yo'q): ${r.skipped.join(', ')}` : '');
+      m.className = 'msg ' + (r.skipped.length ? 'err' : 'ok');
+      load();
+    } catch (err) { if (err.message !== 'auth') { m.textContent = err.message; m.className = 'msg err'; } }
+  });
+  $('stcopy').addEventListener('click', async () => {
+    const text = students.slice().sort(byName).map((x, i) => `${i + 1}. ${x.lastName} ${x.firstName} — ${x.code}`).join('\n');
+    try { await navigator.clipboard.writeText(text); $('stcopy').textContent = 'Nusxalandi ✓'; } catch { $('stcopy').textContent = 'Nusxalab bo\'lmadi'; }
+    setTimeout(() => { $('stcopy').textContent = 'Kodlarni nusxalash'; }, 2000);
+  });
+  $('stxls').addEventListener('click', () => { location.href = '/api/admin/students.xlsx'; });
+  const pendingS = {};
+  $('students').addEventListener('click', async (e) => {
+    const li = e.target.closest('li[data-sid]'); if (!li) return;
+    const id = li.dataset.sid;
+    const del = e.target.closest('[data-sdel]'), nc = e.target.closest('[data-newcode]');
+    if (!del && !nc) return;
+    const b = del || nc, key = (del ? 'd' : 'n') + id;
+    if (!pendingS[key]) { pendingS[key] = 1; b.textContent = 'Aniqmi?'; return; }
+    delete pendingS[key];
+    if (del) await api('/api/admin/students/' + id, { method: 'DELETE' });
+    else await api('/api/admin/students/' + id + '/newcode', { method: 'POST' });
+    load();
+  });
   // ---- testlar
   const parseKey = (v) => v.toUpperCase().replace(/[^A-F]/g, '');
   $('tkey').addEventListener('input', () => {
@@ -195,6 +269,7 @@
     const list = results.filter((r) => r.code === code && (!q || (r.lastName + ' ' + r.firstName).toLowerCase().includes(q)))
       .sort((a, b) => b.correct - a.correct || a.lastName.localeCompare(b.lastName));
     const avg = list.length ? Math.round(list.reduce((s, r) => s + r.correct / r.total, 0) / list.length * 100) : 0;
+    renderMissing($('rmiss'), results, code, 'Topshirmaganlar');
     $('rstats').innerHTML = t ? `<span><b>${list.length}</b>o'quvchi</span><span><b>${avg}%</b>o'rtacha</span><span><b>${list.length ? Math.max(...list.map((r) => r.correct)) : 0}/${t.key.length}</b>eng yuqori</span>` : '';
     $('rempty').classList.toggle('hidden', list.length > 0);
     $('rrows').innerHTML = list.map((r) => {
@@ -231,8 +306,8 @@
   });
   async function load() {
     let st;
-    [codes, subs, lessons, st, tests, results] = await Promise.all([api('/api/admin/codes'), api('/api/admin/submissions'), api('/api/admin/lessons'), api('/api/admin/settings'), api('/api/admin/tests'), api('/api/admin/results')]);
-    renderCodes(); renderRows(); renderLessons(); renderTests(); renderResults();
+    [codes, subs, lessons, st, tests, results] = await Promise.all([api('/api/admin/codes'), api('/api/admin/submissions'), api('/api/admin/lessons'), api('/api/admin/settings'), api('/api/admin/tests'), api('/api/admin/results'), api('/api/admin/students').then((x) => { students = x; })]);
+    renderStudents(); renderCodes(); renderRows(); renderLessons(); renderTests(); renderResults();
     $('lvurl').value = st.liveUrl || ''; $('lvnote').value = st.liveNote || ''; $('lvon').checked = Boolean(st.liveOn);
   }
 
@@ -288,6 +363,7 @@
   function renderRows() {
     const list = filtered();
     renderStats(list);
+    renderMissing($('miss'), subs, $('fcode').value, 'Topshirmaganlar');
     $('empty').classList.toggle('hidden', list.length > 0);
     $('rows').innerHTML = list.map((s) => `
       <tr data-id="${esc(s.id)}">
