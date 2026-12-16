@@ -6,13 +6,13 @@
 <title>Qo'llanma — Vazifa topshirish</title>
 <link rel="stylesheet" href="/style.css">
 <link rel="icon" type="image/png" href="/icons/icon-192.png">
-<meta name="theme-color" content="#1f5f4a">
+<meta name="theme-color" content="#070b1a">
 <style>
 .hero{display:flex;gap:16px;align-items:center;margin-bottom:22px}
 .hero img{border-radius:16px;flex:none}
 .steps{list-style:none;margin:0;padding:0;counter-reset:s}
 .steps>li{counter-increment:s;position:relative;padding:0 0 26px 58px}
-.steps>li::before{content:counter(s);position:absolute;left:0;top:0;width:42px;height:42px;border-radius:99px;background:var(--green);color:#fff;font-weight:700;font-size:20px;display:flex;align-items:center;justify-content:center}
+.steps>li::before{content:counter(s);position:absolute;left:0;top:0;width:42px;height:42px;border-radius:99px;background:linear-gradient(135deg,#22e3ff,#8b5cff);color:#fff;box-shadow:0 0 16px rgba(34,227,255,.5);font-weight:700;font-size:20px;display:flex;align-items:center;justify-content:center}
 .steps>li::after{content:"";position:absolute;left:20px;top:48px;bottom:6px;width:2px;background:var(--line)}
 .steps>li:last-child::after{display:none}
 .steps h2{font-size:20px;margin:6px 0 6px}
@@ -20,22 +20,22 @@
 .mock{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;font-size:15px;margin-top:8px}
 .mock .lbl{font-size:13px;font-weight:600;margin:8px 0 4px}
 .mock .lbl:first-child{margin-top:0}
-.mock .in{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff}
+.mock .in{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card2)}
 .mock .code{font-weight:700;letter-spacing:.08em}
 .mock .ok{margin-top:6px;padding:6px 10px;border-radius:8px;background:var(--green2);color:var(--green);font-weight:600;font-size:14px}
-.mock .btn{display:block;text-align:center;margin-top:10px;padding:9px;border-radius:8px;background:var(--green);color:#fff;font-weight:600;min-height:0}
+.mock .btn{display:block;text-align:center;margin-top:10px;padding:9px;border-radius:8px;background:linear-gradient(90deg,#16c8ff,#8b5cff);color:#fff;font-weight:600;min-height:0}
 .mock .pbar{height:14px;border-radius:99px;background:var(--green2);overflow:hidden;margin-top:6px}
 .mock .pbar i{display:block;height:100%;width:62%;background:var(--green)}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 @media(max-width:600px){.two{grid-template-columns:minmax(0,1fr)}}
-.tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;background:#efe9dc;margin-bottom:6px}
-.warn{border-left:4px solid var(--amber);background:#fff7e6;padding:10px 12px;border-radius:8px;font-size:15px;margin-top:8px}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;background:rgba(155,166,204,.12);margin-bottom:6px}
+.warn{border-left:4px solid var(--amber);background:rgba(255,207,74,.08);padding:10px 12px;border-radius:8px;font-size:15px;margin-top:8px}
 details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 16px;margin-bottom:10px}
 summary{cursor:pointer;font-weight:600;padding:14px 0;min-height:44px}
 details p{margin:0 0 14px}
 .cta{display:flex;margin:26px 0 8px}
 .cta a{flex:1}
-kbd{font:inherit;font-weight:700;background:#efe9dc;border-radius:6px;padding:0 6px}
+kbd{font:inherit;font-weight:700;background:rgba(155,166,204,.12);border-radius:6px;padding:0 6px}
 </style>
 </head>
 <body>
@@ -125,7 +125,7 @@ kbd{font:inherit;font-weight:700;background:#efe9dc;border-radius:6px;padding:0 
 
   <h2>Jonli dars va yozuvlar</h2>
   <div class="mock" style="margin-bottom:22px">
-    <p><b>Jonli dars:</b> saytning tepasidagi yashil <b>«Jonli darsga kirish»</b> tugmasini bosing, Telegram video chat ochiladi. Dars boshlanganda tugma <b style="color:#a3221b">qizil</b> bo'ladi va <b>«JONLI»</b> deb yoziladi.</p>
+    <p><b>Jonli dars:</b> saytning tepasidagi yashil <b>«Jonli darsga kirish»</b> tugmasini bosing, Telegram video chat ochiladi. Dars boshlanganda tugma <b style="color:var(--red)">qizil</b> bo'ladi va <b>«JONLI»</b> deb yoziladi.</p>
     <p style="margin:0"><b>Darsni o'tkazib yubordingizmi?</b> Sahifaning pastidagi <b>«Dars yozuvlari»</b> bo'limidan <b>▶ Ko'rish</b> ni bosing. Yonidagi <b>«Vazifa»</b> tugmasi shu darsning vazifa kodini o'zi yozib qo'yadi.</p>
   </div>
 

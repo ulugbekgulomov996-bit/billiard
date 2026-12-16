@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" href="/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/icons/admin-apple.png">
 <meta name="apple-mobile-web-app-title" content="Vazifa Admin">
-<meta name="theme-color" content="#1f5f4a">
+<meta name="theme-color" content="#070b1a">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -33,30 +33,20 @@
     <button id="installClose" class="x" type="button" aria-label="Yopish">×</button>
   </div>
   <div class="top">
-    <div><h1>Topshirilgan vazifalar</h1><div class="mute">O'quvchilar sahifasi: <span id="link"></span></div></div>
+    <div><h1>Boshqaruv paneli</h1><div class="mute">O'quvchilar sahifasi: <span id="link"></span></div></div>
     <button id="logout" class="ghost" type="button">Chiqish</button>
   </div>
 
-  <div class="grid">
-    <div class="col">
-    <section class="card">
-      <h2>O'quvchilar <span id="stcount" class="mute" style="font-size:15px;font-weight:400"></span></h2>
-      <p class="mute">Har bir o'quvchiga shaxsiy kod beriladi. Ro'yxat bo'lsa, o'quvchilar saytga faqat o'z kodi bilan kiradi va ism yozmaydi.</p>
-      <form id="stf">
-        <label for="stlines">Har qatorga bitta: Familiya Ism Kod</label>
-        <textarea id="stlines" rows="4" placeholder="Gulomov Ulugbek 147&#10;Karimov Aziz 148&#10;Toshmatova Dilnoza 149"></textarea>
-        <div class="mute" style="font-size:13px;margin-top:4px">Kodni yozmasangiz, avtomatik beriladi. Kod — raqam yoki harf-raqam (masalan 147, A12).</div>
-        <button class="full" type="submit">Qo'shish va kod berish</button>
-        <div id="stmsg" class="msg hidden"></div>
-      </form>
-      <div id="stacts" class="acts hidden" style="justify-content:flex-start;margin-top:12px">
-        <button id="stcopy" class="ghost" type="button">Kodlarni nusxalash</button>
-        <button id="stxls" class="ghost" type="button">Excel</button>
-        <input id="stq" placeholder="Qidirish" style="flex:1 1 120px;min-height:44px">
-      </div>
-      <ul id="students" class="codes"></ul>
-    </section>
+  <div id="kpis" class="kpis"></div>
+  <nav class="nav" role="tablist" aria-label="Bo'limlar">
+    <button type="button" data-pane="vazifa" class="on">📥 Vazifalar <span class="n" id="nv"></span></button>
+    <button type="button" data-pane="test">📝 Testlar <span class="n" id="nt"></span></button>
+    <button type="button" data-pane="oquv">👥 O'quvchilar <span class="n" id="ns"></span></button>
+    <button type="button" data-pane="dars">🎥 Darslar <span class="n" id="nl"></span></button>
+  </nav>
 
+  <div class="pane" id="p-vazifa">
+    <div class="col">
     <section class="card">
       <h2>Vazifa kodlari</h2>
       <form id="cf">
@@ -71,7 +61,32 @@
       </form>
       <ul id="codes" class="codes"></ul>
     </section>
+    </div>
+    <div class="col">
+    <section class="card">
+      <h2>Topshirilgan vazifalar</h2>
+      <div id="fchips" class="chips" role="tablist" aria-label="Vazifalar"></div>
+      <div id="ahead" class="ahead hidden"></div>
+      <select id="fcode" class="hidden" aria-hidden="true"><option value="">Hammasi</option></select>
+      <div class="bar">
+        <div><label for="q">Qidirish</label><input id="q" placeholder="Ism yoki familiya"></div>
+        <button id="xls" type="button">Excel yuklab olish</button>
+      </div>
+      <div id="stats" class="stats"></div>
+      <details id="miss" class="miss hidden"><summary></summary><div></div></details>
+      <div class="scroll">
+        <table class="stack">
+          <thead><tr><th>Kod</th><th>Familiya Ism</th><th>Vaqt</th><th>Rasmlar</th><th>Baho</th><th>Izoh</th><th></th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div id="empty" class="empty hidden">Hali hech kim vazifa yubormagan.</div>
+    </section>
+    </div>
+  </div>
 
+  <div class="pane hidden" id="p-test">
+    <div class="col">
     <section class="card">
       <h2>Testlar</h2>
       <p class="mute">O'quvchi javoblarini belgilaydi, natija avtomatik hisoblanadi. Muddat tugagach test yopiladi.</p>
@@ -93,7 +108,54 @@
       </form>
       <ul id="tests" class="codes"></ul>
     </section>
+    </div>
+    <div class="col">
+    <section class="card" id="rescard">
+      <h2>Test natijalari</h2>
+      <div id="rchips" class="chips" role="tablist" aria-label="Testlar"></div>
+      <div id="rhead" class="ahead hidden"></div>
+      <select id="rtest" class="hidden" aria-hidden="true"></select>
+      <div class="bar">
+        <div><label for="rq">Qidirish</label><input id="rq" placeholder="Ism yoki familiya"></div>
+        <button id="rxls" type="button">Excel yuklab olish</button>
+      </div>
+      <div id="rstats" class="stats"></div>
+      <details id="rmiss" class="miss hidden"><summary></summary><div></div></details>
+      <div class="scroll">
+        <table class="stack">
+          <thead><tr><th>Familiya Ism</th><th>Natija</th><th>Vaqt</th><th>Javoblar</th><th></th></tr></thead>
+          <tbody id="rrows"></tbody>
+        </table>
+      </div>
+      <div id="rempty" class="empty hidden">Hali hech kim test topshirmagan.</div>
+    </section>
+    </div>
+  </div>
 
+  <div class="pane one hidden" id="p-oquv">
+    <section class="card">
+      <h2>O'quvchilar <span id="stcount" class="mute" style="font-size:15px;font-weight:400"></span></h2>
+      <p class="mute">Har bir o'quvchi saytga o'z shaxsiy kodi bilan kiradi. ✎ — kodni o'zgartirish, 🗑 — o'chirish.</p>
+      <details class="add" id="stadd"><summary>＋ O'quvchi qo'shish</summary>
+      <form id="stf">
+        <label for="stlines">Har qatorga bitta: Familiya Ism Kod</label>
+        <textarea id="stlines" rows="4" placeholder="Gulomov Ulugbek 147&#10;Karimov Aziz 148&#10;Toshmatova Dilnoza 149"></textarea>
+        <div class="mute" style="font-size:13px;margin-top:4px">Kodni yozmasangiz, avtomatik beriladi. Kod — raqam yoki harf-raqam (masalan 147, A12).</div>
+        <button class="full" type="submit">Qo'shish va kod berish</button>
+        <div id="stmsg" class="msg hidden"></div>
+      </form>
+      </details>
+      <div id="stacts" class="acts hidden" style="justify-content:flex-start;margin-top:12px">
+        <button id="stcopy" class="ghost" type="button">Kodlarni nusxalash</button>
+        <button id="stxls" class="ghost" type="button">Excel</button>
+        <input id="stq" placeholder="Qidirish" style="flex:1 1 120px;min-height:44px">
+      </div>
+      <ul id="students" class="roster"></ul>
+    </section>
+  </div>
+
+  <div class="pane hidden" id="p-dars">
+    <div class="col">
     <section class="card">
       <h2>Jonli dars</h2>
       <p class="mute">Telegram guruh yoki video chat havolasi. O'quvchilar saytda «Jonli dars» tugmasini ko'radi.</p>
@@ -107,7 +169,8 @@
         <div id="lvmsg" class="msg hidden"></div>
       </form>
     </section>
-
+    </div>
+    <div class="col">
     <section class="card">
       <h2>Dars yozuvlari</h2>
       <p class="mute">Yozuvni Telegram kanal yoki YouTube'ga (yopiq havola bilan) joylang va havolasini shu yerga qo'ying.</p>
@@ -124,43 +187,6 @@
         <div id="lsmsg" class="msg err hidden"></div>
       </form>
       <ul id="lessons" class="codes"></ul>
-    </section>
-    </div>
-
-    <div class="col">
-    <section class="card">
-      <div class="bar">
-        <div><label for="fcode">Kod bo'yicha</label><select id="fcode"><option value="">Hammasi</option></select></div>
-        <div><label for="q">Qidirish</label><input id="q" placeholder="Ism yoki familiya"></div>
-        <button id="xls" type="button">Excel yuklab olish</button>
-      </div>
-      <div id="stats" class="stats"></div>
-      <details id="miss" class="miss hidden"><summary></summary><div></div></details>
-      <div class="scroll">
-        <table class="stack">
-          <thead><tr><th>Kod</th><th>Familiya Ism</th><th>Vaqt</th><th>Rasmlar</th><th>Baho</th><th>Izoh</th><th></th></tr></thead>
-          <tbody id="rows"></tbody>
-        </table>
-      </div>
-      <div id="empty" class="empty hidden">Hali hech kim vazifa yubormagan.</div>
-    </section>
-
-    <section class="card" id="rescard">
-      <h2>Test natijalari</h2>
-      <div class="bar">
-        <div><label for="rtest">Test</label><select id="rtest"></select></div>
-        <div><label for="rq">Qidirish</label><input id="rq" placeholder="Ism yoki familiya"></div>
-        <button id="rxls" type="button">Excel yuklab olish</button>
-      </div>
-      <div id="rstats" class="stats"></div>
-      <details id="rmiss" class="miss hidden"><summary></summary><div></div></details>
-      <div class="scroll">
-        <table class="stack">
-          <thead><tr><th>Familiya Ism</th><th>Natija</th><th>Vaqt</th><th>Javoblar</th><th></th></tr></thead>
-          <tbody id="rrows"></tbody>
-        </table>
-      </div>
-      <div id="rempty" class="empty hidden">Hali hech kim test topshirmagan.</div>
     </section>
     </div>
   </div>
@@ -201,11 +227,14 @@
     $('stcount').textContent = students.length ? `· ${students.length} ta` : '';
     $('stacts').classList.toggle('hidden', !students.length);
     const list = students.filter((x) => !q || (x.lastName + ' ' + x.firstName + ' ' + x.code).toLowerCase().includes(q)).sort(byName);
+    const ini = (x) => ((x.lastName[0] || '') + (x.firstName[0] || '')).toUpperCase();
     $('students').innerHTML = list.map((x) => `
-      <li data-sid="${esc(x.id)}"><div><span style="font-weight:600">${esc(x.lastName)} ${esc(x.firstName)}</span>
-        <div class="scode">${esc(x.code)}</div></div>
-        <div class="acts"><button class="ghost" data-codeedit>Kodni o'zgartirish</button><button class="danger" data-sdel>O'chirish</button></div></li>`).join('')
-      || (students.length ? '<li class="mute">Topilmadi</li>' : '');
+      <li data-sid="${esc(x.id)}"><span class="av" aria-hidden="true">${esc(ini(x))}</span>
+        <span class="nm" title="${esc(x.lastName)} ${esc(x.firstName)}">${esc(x.lastName)} ${esc(x.firstName)}</span>
+        <span class="scode">${esc(x.code)}</span>
+        <button class="ib" data-codeedit title="Kodni o'zgartirish" aria-label="Kodni o'zgartirish">✎</button><button class="ib del" data-sdel title="O'chirish" aria-label="O'chirish">🗑</button></li>`).join('')
+      || (students.length ? '<li class="mute">Topilmadi</li>' : '<li class="mute">Hali o\'quvchi yo\'q. «＋ O\'quvchi qo\'shish» ni bosing.</li>');
+    if (!students.length) $('stadd').open = true;
   }
   // Topshirmaganlar: ro'yxatdagi, lekin shu kod bo'yicha yubormagan o'quvchilar
   function renderMissing(el, items, code, what) {
@@ -258,7 +287,7 @@
     const del = e.target.closest('[data-sdel]'), nc = e.target.closest('[data-newcode]');
     if (!del && !nc) return;
     const b = del || nc, key = (del ? 'd' : 'n') + id;
-    if (!pendingS[key]) { pendingS[key] = 1; b.textContent = 'Aniqmi?'; return; }
+    if (!pendingS[key]) { pendingS[key] = 1; b.textContent = 'Aniqmi?'; b.classList.add('sure'); return; }
     delete pendingS[key];
     if (del) await api('/api/admin/students/' + id, { method: 'DELETE' });
     else await api('/api/admin/students/' + id + '/newcode', { method: 'POST' });
@@ -290,6 +319,11 @@
   function renderResults() {
     const code = $('rtest').value, q = $('rq').value.trim().toLowerCase();
     const t = tests.find((x) => x.code === code);
+    $('rchips').innerHTML = tests.slice().reverse().map((x) => {
+      const n = new Set(results.filter((r) => r.code === x.code).map((r) => r.studentId || pk(r.lastName, r.firstName))).size;
+      return `<button type="button" role="tab" class="chip ${x.code === code ? 'on' : ''}" data-rchip="${esc(x.code)}" aria-selected="${x.code === code}"><b>${esc(x.code)}</b><small>${esc(x.title)}</small><small>${n}${students.length ? '/' + students.length : ''} topshirdi${expired(x) ? ' · <span class="late">yopilgan</span>' : ''}</small></button>`;
+    }).join('') || '<div class="mute">Hali test yo\'q. Chapda test yarating.</div>';
+    head($('rhead'), t, results);
     const list = results.filter((r) => r.code === code && (!q || (r.lastName + ' ' + r.firstName).toLowerCase().includes(q)))
       .sort((a, b) => b.correct - a.correct || a.lastName.localeCompare(b.lastName));
     const avg = list.length ? Math.round(list.reduce((s, r) => s + r.correct / r.total, 0) / list.length * 100) : 0;
@@ -306,6 +340,7 @@
     }).join('');
   }
   $('rtest').addEventListener('change', renderResults);
+  $('rchips').addEventListener('click', (e) => { const c = e.target.closest('[data-rchip]'); if (c) { $('rtest').value = c.dataset.rchip; renderResults(); } });
   $('rq').addEventListener('input', renderResults);
   $('rxls').addEventListener('click', () => { if ($('rtest').value) location.href = '/api/admin/tests/' + encodeURIComponent($('rtest').value) + '/export.xlsx'; });
   $('tf').addEventListener('submit', async (e) => {
@@ -328,17 +363,41 @@
     if (pendingR !== id) { pendingR = id; b.textContent = 'Aniqmi?'; return; }
     await api('/api/admin/results/' + id, { method: 'DELETE' }); pendingR = null; load();
   });
+  // Asosiy bo'limlar orasida o'tish
+  const panes = ['vazifa', 'test', 'oquv', 'dars'];
+  function showPane(p) {
+    if (!panes.includes(p)) p = 'vazifa';
+    panes.forEach((x) => $('p-' + x).classList.toggle('hidden', x !== p));
+    document.querySelectorAll('.nav [data-pane]').forEach((b) => { const on = b.dataset.pane === p; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    try { localStorage.setItem('adminPane', p); } catch {}
+  }
+  document.querySelector('.nav').addEventListener('click', (e) => { const b = e.target.closest('[data-pane]'); if (b) showPane(b.dataset.pane); });
+  try { showPane(localStorage.getItem('adminPane') || 'vazifa'); } catch { showPane('vazifa'); }
+  function renderKpis() {
+    const ungraded = subs.filter((s) => !s.grade).length;
+    const avg = results.length ? Math.round(results.reduce((a, r) => a + r.correct / r.total, 0) / results.length * 100) : 0;
+    $('kpis').innerHTML = `<div class="kpi c1"><b>${students.length}</b><span>o'quvchi</span></div><div class="kpi c2"><b>${subs.length}</b><span>topshirilgan vazifa</span></div>`
+      + `<div class="kpi c3"><b>${ungraded}</b><span>baholanmagan</span></div><div class="kpi c4"><b>${results.length ? avg + '%' : '—'}</b><span>test o'rtachasi</span></div>`;
+    const set = (id, n) => { $(id).textContent = n || ''; $(id).classList.toggle('hidden', !n); };
+    set('nv', ungraded); set('nt', results.length); set('ns', students.length); set('nl', lessons.length);
+  }
   async function load() {
     let st;
     [codes, subs, lessons, st, tests, results] = await Promise.all([api('/api/admin/codes'), api('/api/admin/submissions'), api('/api/admin/lessons'), api('/api/admin/settings'), api('/api/admin/tests'), api('/api/admin/results'), api('/api/admin/students').then((x) => { students = x; })]);
-    renderStudents(); renderCodes(); renderRows(); renderLessons(); renderTests(); renderResults();
+    renderStudents(); renderCodes(); renderRows(); renderLessons(); renderTests(); renderResults(); renderKpis();
     $('lvurl').value = st.liveUrl || ''; $('lvnote').value = st.liveNote || ''; $('lvon').checked = Boolean(st.liveOn);
   }
 
+  let chosen = false;
   function renderCodes() {
     const sel = $('fcode'), cur = sel.value;
     sel.innerHTML = '<option value="">Hammasi</option>' + codes.map((c) => `<option value="${esc(c.code)}">${esc(c.code)} — ${esc(c.title)}</option>`).join('');
     sel.value = cur;
+    if (!chosen && !sel.value && codes.length) {
+      // eng oxirgi topshirilgan vazifa, bo'lmasa eng yangi vazifa
+      const last = subs.slice().sort((x, y) => y.createdAt.localeCompare(x.createdAt)).find((x) => codes.some((c) => c.code === x.code));
+      sel.value = last ? last.code : codes[codes.length - 1].code;
+    }
     $('codes').innerHTML = codes.length ? codes.slice().reverse().map((c) => `
       <li data-kind="codes" data-code="${esc(c.code)}" data-dl="${esc(c.deadline || '')}"><div><b>${esc(c.code)}</b> ${pill(c)}
         <div class="mute">${esc(c.title)} · ${c.count} ta topshiriq</div>${dlLine(c)}</div>
@@ -384,7 +443,26 @@
     $('stats').innerHTML = `<span><b>${list.length}</b>topshiriq</span><span><b>${people}</b>o'quvchi</span><span><b>${graded}</b>baholangan</span>`;
   }
 
+  // Tanlangan vazifa yoki test sarlavhasi: nomi, muddati va nechta o'quvchi topshirgani
+  function head(el, x, items) {
+    if (!x) return el.classList.add('hidden');
+    const done = new Set(items.filter((i) => i.code === x.code).map((i) => i.studentId || pk(i.lastName, i.firstName))).size;
+    const total = students.length, pct = total ? Math.min(100, Math.round(done / total * 100)) : 0;
+    el.innerHTML = `<div><h3>${esc(x.title)}</h3><div class="mute">Kod: <b>${esc(x.code)}</b> · ${x.deadline ? (expired(x) ? 'muddati tugagan: ' : 'muddat: ') + esc(fmtDT(x.deadline)) : 'muddatsiz'}</div></div>`
+      + (total ? `<div class="meter" aria-hidden="true"><i style="width:${pct}%"></i></div><div class="mlabel"><b>${done}</b> / ${total} topshirdi</div>` : `<div class="mlabel"><b>${done}</b> ta o'quvchi topshirdi</div>`);
+    el.classList.remove('hidden');
+  }
+  function renderChips() {
+    const cur = $('fcode').value;
+    $('fchips').innerHTML = codes.slice().reverse().map((c) => {
+      const n = new Set(subs.filter((s) => s.code === c.code).map((s) => s.studentId || pk(s.lastName, s.firstName))).size;
+      return `<button type="button" role="tab" class="chip ${c.code === cur ? 'on' : ''}" data-chip="${esc(c.code)}" aria-selected="${c.code === cur}"><b>${esc(c.code)}</b><small>${esc(c.title)}</small><small>${n}${students.length ? '/' + students.length : ''} topshirdi${expired(c) ? ' · <span class="late">yopilgan</span>' : ''}</small></button>`;
+    }).join('') + (codes.length ? `<button type="button" role="tab" class="chip ${cur ? '' : 'on'}" data-chip=""><b>HAMMASI</b><small>${subs.length} ta topshiriq</small></button>` : '<div class="mute">Hali vazifa yo\'q. Chapda vazifa kodi yarating.</div>');
+    head($('ahead'), codes.find((c) => c.code === cur), subs);
+  }
+  $('fchips').addEventListener('click', (e) => { const c = e.target.closest('[data-chip]'); if (!c) return; chosen = true; $('fcode').value = c.dataset.chip; renderRows(); });
   function renderRows() {
+    renderChips();
     const list = filtered();
     renderStats(list);
     renderMissing($('miss'), subs, $('fcode').value, 'Topshirmaganlar');
@@ -461,7 +539,7 @@
     const s = await api('/api/admin/submissions/' + id, { method: 'PATCH', body: JSON.stringify({ [inp.dataset.f]: inp.value }) });
     Object.assign(subs.find((x) => x.id === id), s);
     inp.style.borderColor = 'var(--green)';
-    renderStats(filtered());
+    renderStats(filtered()); renderKpis();
   });
   let pendingDel = null;
   $('rows').addEventListener('click', async (e) => {
