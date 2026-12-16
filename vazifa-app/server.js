@@ -201,6 +201,14 @@ app.get('/api/public', (req, res) => {
 // ---------- Testlar (o'quvchi) ----------
 // Kalit: "ABCDA..." yoki "1A 2B ..." — har bir harf bitta savolning to'g'ri javobi
 const parseKey = (v) => parseAnswers(v);
+// Xato javoblar: savol raqami va o'quvchi javobi. To'g'ri javob faqat test yopilgandan keyin ko'rsatiladi,
+// aks holda kalit boshqa o'quvchilarga tarqalib ketishi mumkin. Eski natijalar ham shu yerda hisoblanadi.
+const review = (t, answers) => {
+  const showKey = !isOpen(t);
+  const wrong = [];
+  t.key.split('').forEach((k, i) => { const a = answers[i] || '-'; if (a !== k) wrong.push({ n: i + 1, your: a, ...(showKey ? { right: k } : {}) }); });
+  return { wrong, keyShown: showKey };
+};
 const testInfo = (t) => ({ code: t.code, title: t.title, total: t.key.length, options: t.options, deadline: t.deadline || '' });
 app.get('/api/test/:code', (req, res) => {
   const t = db.tests.find((x) => x.code === norm(req.params.code));
@@ -228,7 +236,7 @@ app.post('/api/test/submit', h(async (req, res) => {
   const r = { id: crypto.randomUUID(), code: t.code, firstName, lastName, ...(studentId ? { studentId } : {}), answers, correct, total: t.key.length, createdAt: new Date().toISOString() };
   db.results.push(r);
   try { await save(); } catch (e) { db.results = db.results.filter((x) => x !== r); throw e; }
-  res.json({ correct, total: r.total, percent: Math.round((correct / r.total) * 100) });
+  res.json({ correct, total: r.total, percent: Math.round((correct / r.total) * 100), ...review(t, answers) });
 }));
 
 // O'quvchi: kirish / chiqish
@@ -272,7 +280,7 @@ app.get('/api/student/cabinet', (req, res) => {
       const r = res2.find((x) => x.code === t.code);
       return {
         code: t.code, title: t.title, total: t.key.length, deadline: t.deadline || '', open: isOpen(t),
-        result: r ? { correct: r.correct, total: r.total, percent: Math.round((r.correct / r.total) * 100), createdAt: r.createdAt } : null,
+        result: r ? { correct: r.correct, total: r.total, percent: Math.round((r.correct / r.total) * 100), createdAt: r.createdAt, ...review(t, r.answers) } : null,
       };
     })
     .sort((a, b) => (b.open - a.open) || (a.deadline || '9').localeCompare(b.deadline || '9'));

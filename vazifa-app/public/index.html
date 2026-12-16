@@ -131,6 +131,7 @@
     <div id="tdone" class="card done hidden">
       <div id="tscore" class="score"></div>
       <h2 id="tgrade"></h2>
+      <div id="twrong" class="wrongbox"></div>
       <p id="tdetail" class="mute"></p>
       <button id="tagain" class="ghost" type="button">Boshqa test</button>
     </div>
@@ -219,6 +220,22 @@
     if (tab === 'vazifa') { $('done').classList.add('hidden'); $('f').classList.remove('hidden'); $('code').value = code; checkCode(); $('f').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     else { $('tdone').classList.add('hidden'); $('tform').classList.remove('hidden'); $('tcode').value = code; loadTest(); $('tform').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   }
+  // Qaysi savollarda xato qilingani: raqam va o'quvchi javobi; test yopilgach to'g'ri javob ham
+  function renderWrong(box, r) {
+    box.replaceChildren();
+    if (!r || !Array.isArray(r.wrong)) return;
+    if (!r.wrong.length) { box.append(el('div', 'wr-ok', '✅ Hamma savolga to\'g\'ri javob bergansiz!')); return; }
+    box.append(el('div', 'wr-h', `❌ Xato savollar (${r.wrong.length} ta):`));
+    const list = el('div', 'wr-list');
+    for (const w of r.wrong) {
+      const c = el('span', 'wr');
+      c.append(el('b', '', w.n + '-savol'), el('span', '', w.your === '-' ? 'javob yo\'q' : 'siz: ' + w.your));
+      if (w.right) c.append(el('span', 'rt', 'to\'g\'ri: ' + w.right));
+      list.append(c);
+    }
+    box.append(list);
+    if (!r.keyShown) box.append(el('div', 'wr-note', 'To\'g\'ri javoblar test muddati tugagach shu yerda ko\'rinadi.'));
+  }
   async function loadCabinet() {
     let d;
     try { const r = await fetch('/api/student/cabinet'); if (!r.ok) return; d = await r.json(); } catch { return; }
@@ -276,10 +293,12 @@
     for (const t of ts) {
       const li = el('li'); const info = el('div', 'ci');
       info.append(el('div', 't', t.title), el('div', 'm', `${t.code} · ${t.total} savol` + (t.deadline ? ' · ⏰ ' + fmtDT(t.deadline) + (t.open ? ' (' + left(t.deadline) + ')' : '') : '')));
-      const g = el('div', 'fb');
+      let g = el('div', 'fb');
       if (t.result) g.append(el('span', 'grade', `${t.result.correct}/${t.result.total} · ${t.result.percent}%`), el('span', 'st', fmtDT(t.result.createdAt)));
+      if (t.result && t.result.wrong) { const w = el('div', 'wrongbox'); renderWrong(w, t.result); info.append(g); g = null; info.append(w); }
       else g.append(el('span', t.open ? 'st due' : 'st late', t.open ? 'Topshirilmagan' : 'Muddati o\'tgan'));
-      info.append(g); li.append(info);
+      if (g) info.append(g);
+      li.append(info);
       if (t.open && !t.result) { const b = el('button', '', 'Boshlash'); b.type = 'button'; b.addEventListener('click', () => goTo('test', t.code)); li.append(b); }
       tl.append(li);
     }
@@ -410,6 +429,7 @@
       try { localStorage.setItem('fn', fn); localStorage.setItem('ln', ln); } catch {}
       $('tscore').textContent = `${d.correct} / ${d.total}`;
       $('tgrade').textContent = d.percent >= 86 ? `A'lo! ${d.percent}%` : d.percent >= 71 ? `Yaxshi — ${d.percent}%` : d.percent >= 56 ? `Qoniqarli — ${d.percent}%` : `${d.percent}% — yana harakat qiling`;
+      renderWrong($('twrong'), d);
       $('tdetail').textContent = `${me ? me.lastName + ' ' + me.firstName : ln + ' ' + fn}, «${test.title}» testi natijangiz o'qituvchiga yuborildi.`;
       $('tform').classList.add('hidden'); $('tdone').classList.remove('hidden'); clearInterval(timer);
       if (me) loadCabinet();

@@ -267,3 +267,15 @@ body:not(:has(.ticker)) .themebtn{top:12px}
 [data-theme="light"] .roster .av{color:#fff}
 [data-theme="light"] .msg.err{color:#b4203f}
 [data-theme="light"] .lightbox{background:rgba(20,26,51,.85)}
+/* xato savollar */
+.wrongbox{margin:12px 0 4px;text-align:left}
+.wrongbox:empty{display:none}
+.cablist .wrongbox{margin:8px 0 0}
+.wr-h{font-weight:700;font-size:14px;color:#ff8ea3;margin-bottom:6px}
+.wr-ok{font-weight:700;font-size:14px;color:var(--lime)}
+.wr-list{display:flex;flex-wrap:wrap;gap:6px}
+.wr{display:inline-flex;flex-direction:column;align-items:center;gap:1px;padding:6px 10px;border-radius:12px;background:rgba(255,92,122,.1);border:1px solid rgba(255,92,122,.45);font-size:12px;line-height:1.25;color:var(--ink)}
+.wr b{font-size:13px;color:#ff8ea3}
+.wr .rt{color:var(--lime);font-weight:700}
+.wr-note{margin-top:6px;font-size:12.5px;color:var(--mute)}
+[data-theme="light"] .wr-h,[data-theme="light"] .wr b{color:#c81e45}
