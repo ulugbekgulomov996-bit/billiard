@@ -8,6 +8,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { createStore, contentType } = require('./storage');
+const { parseAnswers } = require('./public/answers.js');
 
 const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
@@ -198,8 +199,8 @@ app.get('/api/public', (req, res) => {
 });
 
 // ---------- Testlar (o'quvchi) ----------
-// Kalit: "ABCDA..." — har bir harf bitta savolning to'g'ri javobi
-const parseKey = (v) => String(v || '').toUpperCase().replace(/[^A-F]/g, '');
+// Kalit: "ABCDA..." yoki "1A 2B ..." — har bir harf bitta savolning to'g'ri javobi
+const parseKey = (v) => parseAnswers(v);
 const testInfo = (t) => ({ code: t.code, title: t.title, total: t.key.length, options: t.options, deadline: t.deadline || '' });
 app.get('/api/test/:code', (req, res) => {
   const t = db.tests.find((x) => x.code === norm(req.params.code));
@@ -217,7 +218,8 @@ app.post('/api/test/submit', h(async (req, res) => {
     return res.status(409).json({ error: 'Siz bu testni allaqachon topshirgansiz. Qayta topshirish uchun o\'qituvchiga murojaat qiling' });
   }
   const letters = 'ABCDEF'.slice(0, t.options);
-  const raw = Array.isArray(req.body.answers) ? req.body.answers : [];
+  // Javoblar ro'yxat (["A","B",""]) yoki matn ("ABCDA", "1A 2B") ko'rinishida kelishi mumkin
+  const raw = Array.isArray(req.body.answers) ? req.body.answers : parseAnswers(req.body.answers).split('');
   const answers = t.key.split('').map((_, i) => {
     const v = String(raw[i] || '').trim().toUpperCase();
     return v.length === 1 && letters.includes(v) ? v : '-';
@@ -404,6 +406,8 @@ app.post('/api/admin/tests', requireAdmin, h(async (req, res) => {
   const key = parseKey(req.body.key);
   if (!key.length) return res.status(400).json({ error: 'Javob kalitini kiriting, masalan: ABCDA BCDAB' });
   if (key.length > 200) return res.status(400).json({ error: 'Ko\'pi bilan 200 ta savol' });
+  const gaps = key.split('').map((k, i) => (k === '-' ? i + 1 : 0)).filter(Boolean);
+  if (gaps.length) return res.status(400).json({ error: `Kalitda ${gaps.slice(0, 10).join(', ')}-savol${gaps.length > 1 ? 'lar' : ''}ning javobi yo'q` });
   const bad = key.split('').find((k) => !'ABCDEF'.slice(0, options).includes(k));
   if (bad) return res.status(400).json({ error: `Kalitda «${bad}» bor, lekin variantlar ${'ABCDEF'.slice(0, options).split('').join(', ')}` });
   const deadline = parseDeadline(req.body.deadline);

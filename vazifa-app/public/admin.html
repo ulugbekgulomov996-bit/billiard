@@ -85,6 +85,7 @@
         <label for="tkey">Javob kaliti</label>
         <textarea id="tkey" rows="3" placeholder="ABCDA BCDAB … yoki 1A 2B 3C …" style="font-family:ui-monospace,monospace;letter-spacing:.08em"></textarea>
         <div id="tkeyinfo" class="mute" style="margin-top:4px">0 ta savol</div>
+        <label style="display:inline-block;margin-top:6px;cursor:pointer;color:var(--green);font-size:13px;font-weight:600;text-decoration:underline">📄 Kalitni fayldan yuklash (.txt, .csv)<input id="tkeyfile" type="file" accept=".txt,.csv,text/plain,text/csv" hidden></label>
         <label for="tdl">Oxirgi muddat</label>
         <input id="tdl" type="datetime-local">
         <button class="full" type="submit">Test yaratish</button>
@@ -166,6 +167,7 @@
 </main>
 <div id="lb" class="lightbox hidden"><img id="lbimg" alt=""></div>
 
+<script src="/answers.js"></script>
 <script>
 {
   const $ = (id) => document.getElementById(id);
@@ -263,10 +265,15 @@
     load();
   });
   // ---- testlar
-  const parseKey = (v) => v.toUpperCase().replace(/[^A-F]/g, '');
+  $('tkeyfile').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    if (f.size > 200000) return alert('Fayl juda katta');
+    $('tkey').value = (await f.text()).trim(); $('tkey').dispatchEvent(new Event('input'));
+  });
   $('tkey').addEventListener('input', () => {
-    const k = parseKey($('tkey').value);
-    $('tkeyinfo').textContent = `${k.length} ta savol` + (k.length ? ': ' + k.replace(/(.{5})/g, '$1 ').trim() : '');
+    const k = parseAnswers($('tkey').value);
+    const gaps = k.split('').map((x, i) => (x === '-' ? i + 1 : 0)).filter(Boolean);
+    $('tkeyinfo').textContent = `${k.length} ta savol` + (k.length ? ': ' + k.replace(/(.{5})/g, '$1 ').trim() : '') + (gaps.length ? ` · javobi yo'q: ${gaps.slice(0, 10).join(', ')}` : '');
   });
   function renderTests() {
     const sel = $('rtest'), cur = sel.value;

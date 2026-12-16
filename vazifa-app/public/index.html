@@ -15,6 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 </head>
 <body>
+<script src="/answers.js"></script>
 <main class="wrap">
   <div id="install" class="install hidden">
     <img src="/icons/icon-192.png" alt="" width="44" height="44">
@@ -104,11 +105,11 @@
       </div>
       <div id="qwrap" class="hidden">
         <label for="tquick">Javoblaringizni yozing</label>
-        <input id="tquick" class="code-in" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Masalan: ABCDA BCDAB">
+        <input id="tquick" class="code-in" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Masalan: ABCDA BCDAB yoki 1A 2B 3C">
         <div class="mute" style="font-size:13px;margin-top:4px">Yozganingiz pastdagi jadvalga tushadi. Jadvaldan bosib tuzatsangiz ham bo'ladi.</div>
         <div class="qhead"><span>Javoblar</span><span id="qcount" class="mute"></span></div>
         <ol id="qs" class="qs"></ol>
-        <button id="tsend" class="full" type="submit">Natijani ko'rish</button>
+        <button id="tsend" class="full" type="submit">Tekshirish</button>
       </div>
       <div id="tmsg" class="msg hidden"></div>
     </form>
@@ -302,8 +303,8 @@
   $('tquick').addEventListener('input', () => {
     if (!test) return;
     const ok = 'ABCDEF'.slice(0, test.options);
-    // "1A 2B" yoki "AB CD" — faqat harflarni olamiz; "-" yoki "_" bo'sh savol
-    const v = $('tquick').value.toUpperCase().replace(/[^A-F\-_]/g, '').slice(0, test.total);
+    // "ABCDA BCDAB", "1A 2B 3C" yoki kirillcha — answers.js o'qiydi; "-" bo'sh savol
+    const v = parseAnswers($('tquick').value).slice(0, test.total);
     for (let i = 0; i < test.total; i++) setAnswer(i, ok.includes(v[i]) ? v[i] : '');
     count();
   });
@@ -353,7 +354,7 @@
       $('tform').classList.add('hidden'); $('tdone').classList.remove('hidden'); clearInterval(timer);
       if (me) loadCabinet();
     } catch (err) { tshow(err.message); }
-    finally { btn.disabled = false; btn.dataset.confirm = ''; btn.textContent = 'Natijani ko\'rish'; }
+    finally { btn.disabled = false; btn.dataset.confirm = ''; btn.textContent = 'Tekshirish'; }
   });
   $('tagain').addEventListener('click', () => {
     $('tcode').value = ''; test = null; $('tinfo').classList.add('hidden'); $('qwrap').classList.add('hidden'); $('tmsg').className = 'msg hidden';
