@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vazifa topshirish</title>
 <link rel="stylesheet" href="/style.css">
+<script src="/theme.js"></script>
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" type="image/png" href="/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
@@ -24,14 +25,10 @@
     <button id="installBtn" type="button">O'rnatish</button>
     <button id="installClose" class="x" type="button" aria-label="Yopish">×</button>
   </div>
-  <h1>Vazifa topshirish</h1>
-  <p class="mute">Vazifa rasmini yuboring yoki test javoblaringizni kiriting. <a href="/qollanma" style="color:var(--green);font-weight:600">Qanday ishlatiladi?</a></p>
-
-  <a id="live" class="live hidden" href="#" target="_blank" rel="noopener">
-    <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg></span>
-    <span><b id="liveTitle">Jonli dars</b><small id="liveNote"></small></span>
-    <span class="go">Kirish →</span>
-  </a>
+  <header class="phead">
+    <h1 id="ptitle">Vazifa topshirish</h1>
+    <p class="mute">Vazifa rasmini yuboring yoki test javoblaringizni kiriting. <a href="/qollanma" style="color:var(--green);font-weight:600">Qanday ishlatiladi?</a></p>
+  </header>
 
   <form id="login" class="card login hidden" novalidate>
     <div class="lgicon" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></div>
@@ -43,27 +40,36 @@
     <div id="lgmsg" class="msg hidden"></div>
   </form>
 
+  <div id="main">
   <div id="hello" class="hello hidden">
     <span class="wave" aria-hidden="true">👋</span>
     <div><b id="helloName"></b><small>Kodingiz: <span id="helloCode"></span></small></div>
     <button id="logout" class="ghost" type="button">Chiqish</button>
   </div>
 
-  <section id="cab" class="cab hidden" aria-label="Shaxsiy kabinet">
-    <div id="cabStats" class="cabstats"></div>
-    <h2>Vazifalarim</h2>
-    <ul id="cabHw" class="cablist"></ul>
-    <h2>Testlarim</h2>
-    <ul id="cabTests" class="cablist"></ul>
+  <!-- 1. Bosh sahifa -->
+  <section id="s-home" class="spane">
+    <div id="liveTop"></div>
+    <div class="mine">
+      <div id="cabStats" class="cabstats"></div>
+      <h2 class="sh">⏳ Bajarilishi kerak</h2>
+      <ul id="cabTodo" class="cablist"></ul>
+    </div>
+    <div class="quick">
+      <button type="button" class="qcard" data-go="vazifa"><span class="qi">📥</span><b>Vazifalar</b><small>Rasm yuborish</small></button>
+      <button type="button" class="qcard" data-go="test"><span class="qi">📝</span><b>Testlar</b><small>Javoblarni tekshirish</small></button>
+      <button type="button" class="qcard" data-go="dars"><span class="qi">🎥</span><b>Darslar</b><small>Jonli dars va yozuvlar</small></button>
+    </div>
   </section>
 
-  <div id="main">
-  <div class="tabs" role="tablist">
-    <button type="button" role="tab" data-tab="vazifa" class="on" aria-selected="true">Vazifa yuborish</button>
-    <button type="button" role="tab" data-tab="test" aria-selected="false">Test topshirish</button>
-  </div>
-
+  <!-- 2. Vazifalar -->
+  <section id="s-vazifa" class="spane hidden">
+    <div class="mine">
+      <h2 class="sh">📥 Vazifalarim</h2>
+      <ul id="cabHw" class="cablist"></ul>
+    </div>
   <div id="tab-vazifa">
+  <h2 class="sh">📤 Vazifa yuborish</h2>
   <form id="f" class="card" novalidate>
     <label for="code">Vazifa kodi</label>
     <input id="code" name="code" class="code-in" autocomplete="off" placeholder="Masalan: MAT-01" required>
@@ -94,8 +100,16 @@
     <button id="again" class="ghost" type="button">Yana vazifa yuborish</button>
   </div>
   </div>
+  </section>
 
-  <div id="tab-test" class="hidden">
+  <!-- 3. Testlar -->
+  <section id="s-test" class="spane hidden">
+    <div class="mine">
+      <h2 class="sh">📝 Testlarim</h2>
+      <ul id="cabTests" class="cablist"></ul>
+    </div>
+  <div id="tab-test">
+    <h2 class="sh">✍️ Test topshirish</h2>
     <form id="tform" class="card" novalidate>
       <label for="tcode">Test kodi</label>
       <input id="tcode" class="code-in" autocomplete="off" placeholder="Masalan: TEST-1">
@@ -121,14 +135,33 @@
       <button id="tagain" class="ghost" type="button">Boshqa test</button>
     </div>
   </div>
-
-  </div>
-
-  <section id="recs" class="recs hidden">
-    <h2>Dars yozuvlari</h2>
-    <p class="mute">Darsni o'tkazib yuborgan bo'lsangiz, shu yerdan qayta ko'ring.</p>
-    <ul id="recList"></ul>
   </section>
+
+  <!-- 4. Darslar -->
+  <section id="s-dars" class="spane hidden">
+    <h2 class="sh">🎥 Jonli dars</h2>
+    <div id="liveDars"></div>
+  <a id="live" class="live hidden" href="#" target="_blank" rel="noopener">
+    <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg></span>
+    <span><b id="liveTitle">Jonli dars</b><small id="liveNote"></small></span>
+    <span class="go">Kirish →</span>
+  </a>
+    <p id="liveNone" class="mute hidden">Jonli dars havolasi hali qo'yilmagan.</p>
+  <section id="recs" class="recs">
+    <h2 class="sh">🎬 Dars yozuvlari</h2>
+    <p class="mute">Darsni o'tkazib yuborgan bo'lsangiz, shu yerdan qayta ko'ring.</p>
+    <ul id="recList" class="cablist"></ul>
+    <p id="recEmpty" class="mute hidden">Hozircha dars yozuvi yo'q.</p>
+  </section>
+  </section>
+
+  <nav id="bnav" class="bnav" role="tablist" aria-label="Bo'limlar">
+    <button type="button" data-pane="home" class="on"><span>🏠</span>Bosh sahifa</button>
+    <button type="button" data-pane="vazifa"><span>📥</span>Vazifalar<i id="bvz" class="hidden"></i></button>
+    <button type="button" data-pane="test"><span>📝</span>Testlar<i id="bts" class="hidden"></i></button>
+    <button type="button" data-pane="dars"><span>🎥</span>Darslar<i id="bdr" class="hidden"></i></button>
+  </nav>
+  </div>
 </main>
 <script>
 {
@@ -168,8 +201,10 @@
     $('main').classList.toggle('hidden', need);
     $('hello').classList.toggle('hidden', !me);
     document.querySelectorAll('.names').forEach((el) => el.classList.toggle('hidden', Boolean(me)));
-    $('cab').classList.toggle('hidden', !me);
-    if (me) loadCabinet();
+    document.querySelectorAll('.mine').forEach((el) => el.classList.toggle('hidden', !me));
+    $('bnav').classList.toggle('hidden', need);
+    if (!need && !paneSet) showTab(me ? 'home' : 'vazifa');
+    if (me) loadCabinet(); else ['bvz', 'bts'].forEach((id) => $(id).classList.add('hidden'));
     if (me) {
       const h = new Date().getHours();
       const greet = h < 11 ? 'Xayrli tong' : h < 18 ? 'Salom' : 'Xayrli kech';
@@ -198,6 +233,22 @@
     stat(`${hwDone}/${hw.length}`, 'vazifa topshirildi');
     stat(avg === null ? '—' : avg + '%', 'test o\'rtachasi');
 
+    // Bosh sahifa: hali topshirilmagan, muddati o'tmagan vazifa va testlar
+    const todoUl = $('cabTodo'); todoUl.replaceChildren();
+    const pend = [...hw.filter((a) => a.open && !a.submissions.length).map((a) => ({ kind: 'vazifa', icon: '📥', ...a })),
+      ...ts.filter((t) => t.open && !t.result).map((t) => ({ kind: 'test', icon: '📝', ...t }))]
+      .sort((x, y) => (x.deadline || '9').localeCompare(y.deadline || '9'));
+    if (!pend.length) todoUl.append(el('li', 'empty', '🎉 Hammasi topshirilgan. Barakalla!'));
+    for (const x of pend) {
+      const li = el('li'); const info = el('div', 'ci');
+      info.append(el('div', 't', x.icon + ' ' + x.title), el('div', 'm', x.code + (x.deadline ? ' · ⏰ ' + left(x.deadline) : ' · muddatsiz')));
+      li.append(info);
+      const b = el('button', '', x.kind === 'test' ? 'Boshlash' : 'Topshirish'); b.type = 'button'; b.addEventListener('click', () => goTo(x.kind, x.code)); li.append(b);
+      todoUl.append(li);
+    }
+    const badge = (id, n) => { $(id).textContent = n; $(id).classList.toggle('hidden', !n); };
+    badge('bvz', hw.filter((a) => a.open && !a.submissions.length).length);
+    badge('bts', ts.filter((t) => t.open && !t.result).length);
     const ul = $('cabHw'); ul.replaceChildren();
     if (!hw.length) ul.append(el('li', 'empty', 'Hozircha vazifa yo\'q'));
     for (const a of hw) {
@@ -264,12 +315,20 @@
   }
 
   // ---- tablar
-  function showTab(name) {
-    document.querySelectorAll('.tabs [data-tab]').forEach((b) => { const on = b.dataset.tab === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
-    $('tab-vazifa').classList.toggle('hidden', name !== 'vazifa');
-    $('tab-test').classList.toggle('hidden', name !== 'test');
+  // ---- bo'limlar: Bosh sahifa, Vazifalar, Testlar, Darslar
+  const PANES = { home: 'Vazifa topshirish', vazifa: 'Vazifalar', test: 'Testlar', dars: 'Darslar' };
+  let paneSet = false;
+  function showTab(name, user) {
+    if (!PANES[name]) name = 'home';
+    paneSet = paneSet || Boolean(user) || name !== 'home';
+    Object.keys(PANES).forEach((p) => $('s-' + p).classList.toggle('hidden', p !== name));
+    document.querySelectorAll('.bnav [data-pane]').forEach((b) => { const on = b.dataset.pane === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    $('ptitle').textContent = PANES[name];
+    document.body.dataset.pane = name;
+    document.querySelector('.phead .mute').classList.toggle('hidden', name !== 'home');
   }
-  document.querySelectorAll('.tabs [data-tab]').forEach((b) => b.addEventListener('click', () => { showTab(b.dataset.tab); history.replaceState(null, '', b.dataset.tab === 'test' ? '#test' : location.pathname + location.search); }));
+  const goPane = (p) => { showTab(p, true); history.replaceState(null, '', p === 'home' ? location.pathname : '#' + p); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  document.querySelectorAll('[data-pane],[data-go]').forEach((b) => b.addEventListener('click', () => goPane(b.dataset.pane || b.dataset.go)));
 
   // ---- test
   let test = null, timer = null;
@@ -363,7 +422,8 @@
   });
   const tp = new URLSearchParams(location.search).get('test');
   if (tp) { $('tcode').value = tp.toUpperCase(); showTab('test'); loadTest(); }
-  else if (location.hash === '#test') showTab('test');
+  else if (new URLSearchParams(location.search).get('kod')) showTab('vazifa');
+  else if (PANES[location.hash.slice(1)]) showTab(location.hash.slice(1), true);
 
   // Jonli dars va yozuvlar
   let lessons = [];
@@ -382,6 +442,11 @@
         $('liveNote').textContent = d.live.note || 'Telegram video chat';
         lv.classList.remove('hidden');
       } else lv.classList.add('hidden');
+      $('liveNone').classList.toggle('hidden', Boolean(d.live && d.live.url));
+      // Dars hozir bo'layotgan bo'lsa, tugma bosh sahifada ham chiqadi
+      $('liveTop').replaceChildren();
+      if (d.live && d.live.url && d.live.on) { const c = lv.cloneNode(true); c.removeAttribute('id'); $('liveTop').append(c); }
+      $('bdr').textContent = '●'; $('bdr').classList.toggle('hidden', !(d.live && d.live.on));
       const ul = $('recList'); ul.replaceChildren();
       for (const l of lessons) {
         const li = document.createElement('li');
@@ -391,13 +456,13 @@
         li.append(info);
         if (l.code && l.codeOpen) {
           const b = Object.assign(document.createElement('button'), { type: 'button', className: 'ghost hw', textContent: 'Vazifa' });
-          b.addEventListener('click', () => { $('code').value = l.code; checkCode(); $('f').classList.remove('hidden'); $('done').classList.add('hidden'); $('code').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+          b.addEventListener('click', () => goTo('vazifa', l.code));
           li.append(b);
         }
         li.append(Object.assign(document.createElement('a'), { className: 'btn watch', href: l.url, target: '_blank', rel: 'noopener', textContent: '▶ Ko\'rish' }));
         ul.append(li);
       }
-      $('recs').classList.toggle('hidden', !lessons.length);
+      $('recEmpty').classList.toggle('hidden', lessons.length > 0);
     } catch {}
   }
   loadPublic().then(() => { if (p) checkCode(); });
