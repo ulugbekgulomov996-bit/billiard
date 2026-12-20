@@ -129,8 +129,30 @@ app.get('/api/config', (req, res) => res.json({ maxMb: MAX_MB }));
 app.get('/api/code/:code', (req, res) => {
   const c = db.codes.find((x) => x.code === norm(req.params.code));
   if (!isOpen(c)) return res.status(404).json({ error: c ? closedMsg(c, 'Vazifa') : 'Bunday kod topilmadi' });
-  res.json({ code: c.code, title: c.title, deadline: c.deadline || '' });
+  res.json({ code: c.code, title: c.title, deadline: c.deadline || '', total: c.key ? c.key.length : 0 });
 });
+
+// Vazifa uchun ixtiyoriy javob kaliti ("ABCDA ..." yoki "1A 2B ..."); bo'sh qator kalitni olib tashlaydi
+function codeKey(v) {
+  const key = parseAnswers(v);
+  if (!key) return { key: '' };
+  if (key.length > 200) return { error: 'Kalitda ko\'pi bilan 200 ta savol bo\'ladi' };
+  const gaps = key.split('').map((k, i) => (k === '-' ? i + 1 : 0)).filter(Boolean);
+  if (gaps.length) return { error: `Kalitda ${gaps.slice(0, 10).join(', ')}-savolning javobi yo'q` };
+  return { key };
+}
+// O'quvchi javoblarini kalit bo'yicha tekshirish (kalit bo'lmasa, javoblar shunchaki saqlanadi)
+function checkHw(c, raw) {
+  let answers = parseAnswers(raw);
+  if (!answers.replace(/-/g, '')) return null;
+  if (!c.key) return { answers };
+  answers = c.key.split('').map((_, i) => answers[i] || '-').join('');
+  return { answers, correct: answers.split('').filter((a, i) => a === c.key[i]).length, total: c.key.length };
+}
+const hwResult = (c, s) => (s.answers ? {
+  answers: s.answers,
+  ...(c && c.key && s.total ? { correct: s.correct, total: s.total, percent: Math.round((s.correct / s.total) * 100), ...review(c, s.answers) } : {}),
+} : {});
 
 // O'quvchi: vazifa yuborish
 app.post('/api/submit', (req, res) => {
@@ -150,7 +172,8 @@ app.post('/api/submit', (req, res) => {
     if (!isOpen(c)) return fail(400, closedMsg(c, 'Vazifa'));
     if (who.error) return fail(rosterOn() ? 401 : 400, who.error);
     const { firstName, lastName, studentId } = who;
-    if (!files.length) return fail(400, 'Kamida bitta rasm joylang');
+    const hw = checkHw(c, req.body.answers);
+    if (!files.length && !hw) return fail(400, 'Kamida bitta rasm joylang yoki javoblarni yozing');
     h(async () => {
       const done = [];
       try {
@@ -170,6 +193,7 @@ app.post('/api/submit', (req, res) => {
         lastName,
         ...(studentId ? { studentId } : {}),
         images: files.map((f) => f.filename),
+        ...(hw || {}),
         createdAt: new Date().toISOString(),
         grade: '',
         comment: '',
@@ -180,7 +204,7 @@ app.post('/api/submit', (req, res) => {
         store.removeFiles(sub.images).catch(() => {});
         throw e;
       }
-      res.json({ ok: true, id: sub.id });
+      res.json({ ok: true, id: sub.id, ...hwResult(c, sub) });
     })(req, res);
   });
 });
@@ -271,7 +295,7 @@ app.get('/api/student/cabinet', (req, res) => {
     .map((c) => ({
       code: c.code, title: c.title, deadline: c.deadline || '', open: isOpen(c),
       submissions: subs.filter((x) => x.code === c.code).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-        .map((x) => ({ createdAt: x.createdAt, images: x.images.length, grade: x.grade, comment: x.comment })),
+        .map((x) => ({ createdAt: x.createdAt, images: x.images.length, grade: x.grade, comment: x.comment, ...hwResult(c, x) })),
     }))
     .sort((a, b) => (b.open - a.open) || (a.deadline || '9').localeCompare(b.deadline || '9'));
   const tests = db.tests
@@ -324,7 +348,9 @@ app.post('/api/admin/codes', requireAdmin, h(async (req, res) => {
   if (db.codes.some((c) => c.code === code) || db.tests.some((t) => t.code === code)) return res.status(400).json({ error: 'Bu kod allaqachon bor' });
   const deadline = parseDeadline(req.body.deadline);
   if (deadline === null) return res.status(400).json({ error: 'Muddat noto\'g\'ri' });
-  const c = { code, title: clean(req.body.title, 120) || 'Vazifa', active: true, deadline, createdAt: new Date().toISOString() };
+  const k = codeKey(req.body.key);
+  if (k.error) return res.status(400).json({ error: k.error });
+  const c = { code, title: clean(req.body.title, 120) || 'Vazifa', active: true, deadline, ...(k.key ? { key: k.key } : {}), createdAt: new Date().toISOString() };
   db.codes.push(c);
   await save();
   res.json(c);
@@ -338,6 +364,17 @@ app.patch('/api/admin/codes/:code', requireAdmin, h(async (req, res) => {
     const d = parseDeadline(req.body.deadline);
     if (d === null) return res.status(400).json({ error: 'Muddat noto\'g\'ri' });
     c.deadline = d;
+  }
+  if (req.body.key !== undefined) {
+    const k = codeKey(req.body.key);
+    if (k.error) return res.status(400).json({ error: k.error });
+    // Kalit o'zgarsa, oldin yuborilgan javoblar qayta hisoblanadi (javoblarning o'zi saqlanib qoladi)
+    if (k.key) c.key = k.key; else delete c.key;
+    for (const s of db.submissions.filter((x) => x.code === c.code && x.answers)) {
+      const r = checkHw(c, s.answers);
+      delete s.correct; delete s.total;
+      if (r) Object.assign(s, r);
+    }
   }
   await save();
   res.json(c);
@@ -567,6 +604,8 @@ app.get('/api/admin/export.xlsx', requireAdmin, h(async (req, res) => {
     { header: 'Ism', key: 'firstName', width: 16 },
     { header: 'Yuborilgan vaqt', key: 'time', width: 20 },
     { header: 'Rasmlar soni', key: 'cnt', width: 12 },
+    { header: 'Javoblar', key: 'ans', width: 24 },
+    { header: 'To\'g\'ri', key: 'ok', width: 9 },
     { header: 'Baho', key: 'grade', width: 8 },
     { header: 'Izoh', key: 'comment', width: 30 },
     { header: 'Rasm havolasi', key: 'link', width: 22 },
@@ -586,6 +625,8 @@ app.get('/api/admin/export.xlsx', requireAdmin, h(async (req, res) => {
       firstName: s.firstName,
       time: d.toLocaleString('uz-UZ', { timeZone: process.env.TZ || 'Asia/Tashkent' }),
       cnt: s.images.length,
+      ans: s.answers || '',
+      ok: s.total ? `${s.correct}/${s.total}` : '',
       grade: s.grade,
       comment: s.comment,
       link: s.images.length ? { text: 'Ochish', hyperlink: `${base}/uploads/${s.images[0]}` } : '',

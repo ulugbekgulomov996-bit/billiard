@@ -57,6 +57,9 @@
         <input id="ccode" class="code-in" placeholder="MAT-01" maxlength="20">
         <label for="cdl">Oxirgi muddat (ixtiyoriy)</label>
         <input id="cdl" type="datetime-local">
+        <label for="ckey">Javob kaliti (ixtiyoriy, variantli vazifa uchun)</label>
+        <textarea id="ckey" rows="2" placeholder="ABCDA BCDAB … yoki 1A 2B 3C …" style="font-family:ui-monospace,monospace;letter-spacing:.08em"></textarea>
+        <div id="ckeyinfo" class="mute" style="font-size:13px;margin-top:4px">Kalit qo'ysangiz, o'quvchi yozgan javoblar avtomatik tekshiriladi.</div>
         <button class="full" type="submit">Kod yaratish</button>
         <div id="cmsg" class="msg err hidden"></div>
       </form>
@@ -77,7 +80,7 @@
       <details id="miss" class="miss hidden"><summary></summary><div></div></details>
       <div class="scroll">
         <table class="stack">
-          <thead><tr><th>Kod</th><th>Familiya Ism</th><th>Vaqt</th><th>Rasmlar</th><th>Baho</th><th>Izoh</th><th></th></tr></thead>
+          <thead><tr><th>Kod</th><th>Familiya Ism</th><th>Vaqt</th><th>Rasmlar</th><th>Javoblar</th><th>Baho</th><th>Izoh</th><th></th></tr></thead>
           <tbody id="rows"></tbody>
         </table>
       </div>
@@ -401,8 +404,9 @@
     }
     $('codes').innerHTML = codes.length ? codes.slice().reverse().map((c) => `
       <li data-kind="codes" data-code="${esc(c.code)}" data-dl="${esc(c.deadline || '')}"><div><b>${esc(c.code)}</b> ${pill(c)}
-        <div class="mute">${esc(c.title)} · ${c.count} ta topshiriq</div>${dlLine(c)}</div>
-        <div class="acts"><button class="ghost" data-dledit>Muddat</button>
+        <div class="mute">${esc(c.title)} · ${c.count} ta topshiriq</div>${dlLine(c)}
+        ${c.key ? `<div class="key">Kalit: ${esc(c.key.replace(/(.{5})/g, '$1 ').trim())}</div>` : ''}</div>
+        <div class="acts"><button class="ghost" data-keyedit data-key="${esc(c.key || '')}">Kalit</button><button class="ghost" data-dledit>Muddat</button>
         <button class="ghost" data-toggle="${esc(c.code)}" data-active="${c.active}">${c.active ? 'Yopish' : 'Ochish'}</button></div></li>`).join('')
       : '<li class="mute">Hali kod yo\'q. Yuqorida yarating.</li>';
   }
@@ -462,6 +466,13 @@
     head($('ahead'), codes.find((c) => c.code === cur), subs);
   }
   $('fchips').addEventListener('click', (e) => { const c = e.target.closest('[data-chip]'); if (!c) return; chosen = true; $('fcode').value = c.dataset.chip; renderRows(); });
+  // Vazifa javoblari: kalit bo'lsa to'g'ri/xato ranglanadi
+  function ansCell(s) {
+    if (!s.answers) return '<span class="mute">—</span>';
+    const c = codes.find((x) => x.code === s.code), key = c && c.key;
+    const chips = s.answers.split('').map((a, i) => `<span class="${key ? (a === key[i] ? 'ok' : 'no') : ''}" title="${i + 1}-savol: ${esc(a)}${key ? ' (to\'g\'ri: ' + esc(key[i] || '') + ')' : ''}">${esc(a)}</span>`).join('');
+    return (s.total ? `<div style="font-weight:700;margin-bottom:4px">${s.correct}/${s.total} · ${Math.round(s.correct / s.total * 100)}%</div>` : '') + `<div class="ans">${chips}</div>`;
+  }
   function renderRows() {
     renderChips();
     const list = filtered();
@@ -476,6 +487,7 @@
         <td>${s.images.map((f) => /\.(heic|heif|tiff?)$/i.test(f)
           ? `<a class="file" href="/uploads/${encodeURIComponent(f)}" download>${esc(f.split('.').pop().toUpperCase())}<br>yuklab olish</a>`
           : `<img src="/uploads/${encodeURIComponent(f)}" alt="rasm" loading="lazy">`).join('')}</td>
+        <td>${ansCell(s)}</td>
         <td><input class="g" data-f="grade" value="${esc(s.grade)}" placeholder="—" aria-label="Baho"></td>
         <td><input data-f="comment" value="${esc(s.comment)}" placeholder="Izoh" aria-label="Izoh"></td>
         <td><button class="danger" data-del title="O'chirish">O'chirish</button></td>
@@ -521,14 +533,34 @@
     pendingL = null; load();
   });
 
+  function keyInfo(inp, out) {
+    const k = parseAnswers(inp.value);
+    const gaps = k.split('').map((x, i) => (x === '-' ? i + 1 : 0)).filter(Boolean);
+    out.textContent = k.length ? `${k.length} ta savol: ${k.replace(/(.{5})/g, '$1 ').trim()}` + (gaps.length ? ` · javobi yo'q: ${gaps.slice(0, 10).join(', ')}` : '') : 'Kalit qo\'ysangiz, o\'quvchi yozgan javoblar avtomatik tekshiriladi.';
+  }
+  $('ckey').addEventListener('input', () => keyInfo($('ckey'), $('ckeyinfo')));
   $('cf').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      await api('/api/admin/codes', { method: 'POST', body: JSON.stringify({ title: $('ctitle').value, code: $('ccode').value, deadline: fromLocalInput($('cdl').value) }) });
-      $('ctitle').value = ''; $('ccode').value = ''; $('cdl').value = ''; $('cmsg').classList.add('hidden'); load();
+      await api('/api/admin/codes', { method: 'POST', body: JSON.stringify({ title: $('ctitle').value, code: $('ccode').value, deadline: fromLocalInput($('cdl').value), key: $('ckey').value }) });
+      $('ctitle').value = ''; $('ccode').value = ''; $('cdl').value = ''; $('ckey').value = ''; keyInfo($('ckey'), $('ckeyinfo')); $('cmsg').classList.add('hidden'); load();
     } catch (err) { if (err.message !== 'auth') { $('cmsg').textContent = err.message; $('cmsg').classList.remove('hidden'); } }
   });
   $('codes').addEventListener('click', async (e) => {
+    const ke = e.target.closest('[data-keyedit]');
+    if (ke) {
+      const li = ke.closest('li'); if (li.querySelector('.dlform')) return;
+      const f = document.createElement('div'); f.className = 'dlform';
+      f.innerHTML = `<input class="code-in" placeholder="ABCDA BCDAB yoki 1A 2B" aria-label="Javob kaliti" value="${esc(ke.dataset.key)}"><button type="button" data-keysave>Saqlash</button><button type="button" class="ghost" data-keyclear>Kalitsiz</button><div class="msg err hidden" style="flex-basis:100%;margin:0"></div>`;
+      li.appendChild(f); f.querySelector('input').focus(); return;
+    }
+    const ks = e.target.closest('[data-keysave],[data-keyclear]');
+    if (ks) {
+      const li = ks.closest('li'), f = li.querySelector('.dlform');
+      try { await api('/api/admin/codes/' + encodeURIComponent(li.dataset.code), { method: 'PATCH', body: JSON.stringify({ key: ks.hasAttribute('data-keyclear') ? '' : f.querySelector('input').value }) }); load(); }
+      catch (err) { if (err.message !== 'auth') { const m = f.querySelector('.msg'); m.textContent = err.message; m.classList.remove('hidden'); } }
+      return;
+    }
     const b = e.target.closest('[data-toggle]'); if (!b) return;
     await api('/api/admin/codes/' + encodeURIComponent(b.dataset.toggle), { method: 'PATCH', body: JSON.stringify({ active: b.dataset.active !== 'true' }) });
     load();

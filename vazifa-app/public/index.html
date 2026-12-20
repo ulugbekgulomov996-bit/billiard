@@ -88,6 +88,10 @@
     <input id="images" type="file" accept="image/*,.heic,.heif" multiple class="hidden">
     <div id="thumbs" class="thumbs"></div>
 
+    <label for="hwans">Javoblar <span class="mute" style="font-weight:400">(variantli bo'lsa)</span></label>
+    <input id="hwans" class="code-in" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Masalan: ABCDA BCDAB yoki 1A 2B 3C">
+    <div id="hwinfo" class="mute" style="font-size:13px;margin-top:4px">Javobi A, B, C, D ko'rinishidagi vazifa bo'lsa, shu yerga yozing.</div>
+
     <div id="prog" class="prog hidden"><div id="bar"></div><span id="ptext"></span></div>
     <button id="send" class="full" type="submit">Yuborish</button>
     <div id="msg" class="msg hidden"></div>
@@ -96,6 +100,8 @@
   <div id="done" class="card done hidden">
     <div class="big">✓</div>
     <h2>Vazifa qabul qilindi</h2>
+    <div id="hwscore" class="score hidden"></div>
+    <div id="hwwrong" class="wrongbox"></div>
     <p id="doneText" class="mute"></p>
     <button id="again" class="ghost" type="button">Yana vazifa yuborish</button>
   </div>
@@ -174,8 +180,19 @@
 
   const show = (text, ok) => { const m = $('msg'); m.textContent = text; m.className = 'msg ' + (ok ? 'ok' : 'err'); };
   let t;
+  // Vazifa javoblari: kalit bo'lsa, nechta javob yozilgani ko'rsatiladi
+  let hwTotal = 0;
+  function hwInfo() {
+    const a = parseAnswers($('hwans').value);
+    const n = a.replace(/-/g, '').length;
+    $('hwinfo').textContent = hwTotal
+      ? `${n} / ${hwTotal} ta javob yozildi` + (a.length > hwTotal ? ` · ortiqchasi hisobga olinmaydi` : '')
+      : (n ? `${n} ta javob: ${a.replace(/(.{5})/g, '$1 ').trim()}` : 'Javobi A, B, C, D ko\'rinishidagi vazifa bo\'lsa, shu yerga yozing.');
+  }
+  $('hwans').addEventListener('input', hwInfo);
   async function checkCode() {
     const c = $('code').value.trim();
+    hwTotal = 0; hwInfo();
     $('task').classList.add('hidden');
     $('task').replaceChildren();
     if (c.length < 2) return;
@@ -183,7 +200,8 @@
     const box = $('task');
     if (r.ok) {
       const d = await r.json();
-      box.textContent = 'Vazifa: ' + d.title;
+      hwTotal = d.total || 0; hwInfo();
+      box.textContent = 'Vazifa: ' + d.title + (d.total ? ` · ${d.total} ta savol` : '');
       if (d.deadline) box.append(Object.assign(document.createElement('div'), { className: 'dlnote', textContent: '⏰ Oxirgi muddat: ' + fmtDT(d.deadline) + ' (' + left(d.deadline) + ')' }));
       const l = lessons.find((x) => x.code === d.code);
       if (l) {
@@ -234,7 +252,7 @@
       list.append(c);
     }
     box.append(list);
-    if (!r.keyShown) box.append(el('div', 'wr-note', 'To\'g\'ri javoblar test muddati tugagach shu yerda ko\'rinadi.'));
+    if (!r.keyShown) box.append(el('div', 'wr-note', 'To\'g\'ri javoblar muddat tugagach shu yerda ko\'rinadi.'));
   }
   async function loadCabinet() {
     let d;
@@ -278,6 +296,9 @@
         if (last.grade) g.append(el('span', 'grade', 'Baho: ' + last.grade));
         else g.append(el('span', 'st', 'tekshirilmoqda'));
         info.append(g);
+        if (last.total) g.append(el('span', 'grade', `Javoblar: ${last.correct}/${last.total} · ${last.percent}%`));
+        else if (last.answers) g.append(el('span', 'st', 'Javoblar: ' + last.answers));
+        if (last.total) { const w = el('div', 'wrongbox'); renderWrong(w, last); info.append(g, w); }
         if (last.comment) info.append(el('div', 'cm', '💬 ' + last.comment));
       } else {
         const g = el('div', 'fb');
@@ -559,17 +580,22 @@
     const code = $('code').value.trim(), fn = $('firstName').value.trim(), ln = $('lastName').value.trim();
     if (!code) return show('Vazifa kodini kiriting');
     if (!me && (!ln || !fn)) return show('Ism va familiyani kiriting');
-    if (!files.length) return show('Kamida bitta rasm joylang');
+    const ans = $('hwans').value.trim();
+    if (!files.length && !parseAnswers(ans).replace(/-/g, '')) return show('Kamida bitta rasm joylang yoki javoblarni yozing');
     const fd = new FormData();
-    fd.append('code', code); fd.append('firstName', fn); fd.append('lastName', ln);
+    fd.append('code', code); fd.append('firstName', fn); fd.append('lastName', ln); fd.append('answers', ans);
     $('send').disabled = true; $('send').textContent = 'Rasm tayyorlanmoqda…';
     for (const f of files) { const out = await shrink(f); fd.append('images', out, out.name); }
     $('send').textContent = 'Yuborilmoqda…';
     $('msg').className = 'msg hidden'; $('bar').style.width = '0'; $('ptext').textContent = '0%'; $('prog').classList.remove('hidden');
     try {
-      await send(fd);
+      const d = await send(fd);
       try { localStorage.setItem('fn', fn); localStorage.setItem('ln', ln); } catch {}
-      $('doneText').textContent = `${me ? me.lastName + ' ' + me.firstName : ln + ' ' + fn}, "${code.toUpperCase()}" kodi bo'yicha ${files.length} ta rasm yuborildi.`;
+      $('hwscore').classList.toggle('hidden', !d.total);
+      if (d.total) $('hwscore').textContent = `${d.correct} / ${d.total}`;
+      renderWrong($('hwwrong'), d.total ? d : null);
+      const parts = [files.length ? `${files.length} ta rasm` : '', d.answers ? 'javoblar' : ''].filter(Boolean).join(' va ');
+      $('doneText').textContent = `${me ? me.lastName + ' ' + me.firstName : ln + ' ' + fn}, "${code.toUpperCase()}" kodi bo'yicha ${parts} yuborildi.`;
       $('f').classList.add('hidden'); $('done').classList.remove('hidden');
       if (me) loadCabinet();
     } catch (err) { show(err.message); }
@@ -577,7 +603,7 @@
   });
 
   $('again').addEventListener('click', () => {
-    files = []; $('thumbs').innerHTML = ''; $('code').value = ''; $('task').classList.add('hidden');
+    files = []; $('thumbs').innerHTML = ''; $('code').value = ''; $('task').classList.add('hidden'); $('hwans').value = ''; hwTotal = 0; hwInfo();
     $('msg').className = 'msg hidden'; $('done').classList.add('hidden'); $('f').classList.remove('hidden'); $('code').focus();
   });
 }
