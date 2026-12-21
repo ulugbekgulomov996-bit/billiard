@@ -31,7 +31,7 @@ O'quvchilar vazifa va testni Telegram bot orqali ham topshira oladi. Bot sayt bi
 - 📋 Vazifalarim va 📊 Natijalarim: topshirilgan ishlar, baholar va izohlar.
 - 🎥 Jonli dars va 🎬 Dars yozuvlari.
 
-`/chiqish` buyrug'i botdan chiqaradi. Admin panelning «O'quvchilar» ro'yxatida botga ulangan o'quvchi yonida 🤖 belgisi turadi. «Kodni o'zgartirish» tugmasi bosilsa, o'quvchi botdan ham chiqariladi.
+Bitta kod bilan botga faqat bitta Telegram akkaunt kira oladi: boshqa odam shu kodni yozsa, bot uni kiritmaydi. O'quvchi botdan o'zi chiqa olmaydi. Admin panelning «O'quvchilar» ro'yxatida botga ulangan o'quvchi yonida 🤖 tugmasi turadi. Uni bosib tasdiqlasangiz, o'quvchi botdan uziladi va yangi telefondan qayta kira oladi. «Kodni o'zgartirish» tugmasi ham o'quvchini botdan chiqaradi.
 
 Bepul Render tarifida sayt 15 daqiqa ishlatilmasa uxlab qoladi. Shunda bot birinchi xabarga 30–60 soniyada javob beradi, keyingi xabarlarga tez javob beradi.
 

@@ -435,6 +435,13 @@ app.delete('/api/admin/students/:id', requireAdmin, h(async (req, res) => {
   await save();
   res.json({ ok: true });
 }));
+// O'quvchini Telegram botdan uzish (masalan, telefonini almashtirganda)
+app.post('/api/admin/students/:id/tgoff', requireAdmin, h(async (req, res) => {
+  const links = db.tgLinks || {};
+  Object.keys(links).forEach((c) => { if (links[c] === req.params.id) delete links[c]; });
+  await save();
+  res.json({ ok: true });
+}));
 app.post('/api/admin/students/:id/newcode', requireAdmin, h(async (req, res) => {
   const st = db.students.find((s) => s.id === req.params.id);
   if (!st) return res.status(404).json({ error: 'Topilmadi' });

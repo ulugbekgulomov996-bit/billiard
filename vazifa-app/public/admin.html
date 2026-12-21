@@ -139,7 +139,7 @@
   <div class="pane one hidden" id="p-oquv">
     <section class="card">
       <h2>O'quvchilar <span id="stcount" class="mute" style="font-size:15px;font-weight:400"></span></h2>
-      <p class="mute">Har bir o'quvchi saytga o'z shaxsiy kodi bilan kiradi. ✎ — kodni o'zgartirish, 🗑 — o'chirish.</p>
+      <p class="mute">Har bir o'quvchi saytga o'z shaxsiy kodi bilan kiradi. ✎ — kodni o'zgartirish, 🗑 — o'chirish, 🤖 — o'quvchi botga ulangan (bosilsa botdan uziladi, yangi telefondan qayta kira oladi).</p>
       <details class="add" id="stadd"><summary>＋ O'quvchi qo'shish</summary>
       <form id="stf">
         <label for="stlines">Har qatorga bitta: Familiya Ism Kod</label>
@@ -235,7 +235,7 @@
     $('students').innerHTML = list.map((x) => `
       <li data-sid="${esc(x.id)}"><span class="av" aria-hidden="true">${esc(ini(x))}</span>
         <span class="nm" title="${esc(x.lastName)} ${esc(x.firstName)}">${esc(x.lastName)} ${esc(x.firstName)}</span>
-        ${x.tg ? '<span class="tgb" title="Telegram botga ulangan">🤖</span>' : ''}<span class="scode">${esc(x.code)}</span>
+        ${x.tg ? '<button class="ib tgb" data-tgoff title="Telegram botga ulangan. Bosing — botdan uzish (yangi telefondan qayta kirishi uchun)" aria-label="Botdan uzish">🤖</button>' : ''}<span class="scode">${esc(x.code)}</span>
         <button class="ib" data-codeedit title="Kodni o'zgartirish" aria-label="Kodni o'zgartirish">✎</button><button class="ib del" data-sdel title="O'chirish" aria-label="O'chirish">🗑</button></li>`).join('')
       || (students.length ? '<li class="mute">Topilmadi</li>' : '<li class="mute">Hali o\'quvchi yo\'q. «＋ O\'quvchi qo\'shish» ni bosing.</li>');
     if (!students.length) $('stadd').open = true;
@@ -288,12 +288,13 @@
       } catch (err) { if (err.message !== 'auth') { const m = f.querySelector('.msg'); m.textContent = err.message; m.classList.remove('hidden'); } }
       return;
     }
-    const del = e.target.closest('[data-sdel]'), nc = e.target.closest('[data-newcode]');
-    if (!del && !nc) return;
-    const b = del || nc, key = (del ? 'd' : 'n') + id;
+    const del = e.target.closest('[data-sdel]'), nc = e.target.closest('[data-newcode]'), tg = e.target.closest('[data-tgoff]');
+    if (!del && !nc && !tg) return;
+    const b = del || nc || tg, key = (del ? 'd' : tg ? 't' : 'n') + id;
     if (!pendingS[key]) { pendingS[key] = 1; b.textContent = 'Aniqmi?'; b.classList.add('sure'); return; }
     delete pendingS[key];
     if (del) await api('/api/admin/students/' + id, { method: 'DELETE' });
+    else if (tg) await api('/api/admin/students/' + id + '/tgoff', { method: 'POST' });
     else await api('/api/admin/students/' + id + '/newcode', { method: 'POST' });
     load();
   });

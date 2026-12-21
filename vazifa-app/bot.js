@@ -83,6 +83,10 @@ function createBot(ctx) {
       recent.push(now); fails.set(chat, recent);
       return send(chat, '❗ Bunday kod topilmadi. Kodni tekshirib qayta yuboring yoki o\'qituvchingizdan so\'rang.');
     }
+    // Bitta kod — bitta Telegram akkaunt
+    if (Object.entries(links()).some(([c, id]) => id === st.id && c !== chat)) {
+      return send(chat, '🔒 Bu kod boshqa Telegram akkauntga ulangan. Bitta kod bilan faqat bitta odam kira oladi.\n\nAgar bu sizning kodingiz bo\'lsa (masalan, telefoningizni almashtirgan bo\'lsangiz), o\'qituvchingizga murojaat qiling.');
+    }
     fails.delete(chat);
     links()[chat] = st.id;
     await ctx.save();
@@ -247,7 +251,7 @@ function createBot(ctx) {
       + `<b>${MENU.myHw}</b> — topshirilgan/topshirilmagan vazifalar, baho va izohlar.\n`
       + `<b>${MENU.myRes}</b> — test natijalari va xato savollar.\n`
       + `<b>${MENU.live}</b>, <b>${MENU.recs}</b> — darslar.\n\n`
-      + `Siz: ${esc(user.lastName)} ${esc(user.firstName)} (kod ${esc(user.code)})\nBoshqa kod bilan kirish: /chiqish`
+      + `Siz: ${esc(user.lastName)} ${esc(user.firstName)} (kod ${esc(user.code)})\n🔒 Kodingizni boshqalarga bermang: bitta kod bilan faqat bitta odam kira oladi.`
       + (ctx.siteUrl ? `\n🌐 Sayt: ${esc(ctx.siteUrl)}` : ''), { reply_markup: mainKb });
   }
 
@@ -256,15 +260,13 @@ function createBot(ctx) {
     const chat = String(m.chat.id);
     if (m.chat.type !== 'private') return;
     const text = (m.text || '').trim();
-    if (text === '/chiqish' || text === '/logout') {
-      delete links()[chat]; states.delete(chat);
-      await ctx.save();
-      return askCode(chat, 'Siz chiqdingiz.\n\n');
-    }
     const user = studentOf(chat);
+    if (user && (text === '/chiqish' || text === '/logout')) {
+      return send(chat, 'Botdan chiqish yoki boshqa kod bilan kirish uchun o\'qituvchingizga murojaat qiling.', { reply_markup: mainKb });
+    }
     if (!user) {
       if (!db().students.length) return send(chat, 'O\'qituvchi hali o\'quvchilar ro\'yxatini qo\'shmagan. Keyinroq urinib ko\'ring.');
-      if (!text || text.startsWith('/')) return askCode(chat);
+      if (!text || text.startsWith('/') || [...Object.values(MENU), SEND, CANCEL].includes(text)) return askCode(chat);
       return tryLogin(chat, text);
     }
     const st = states.get(chat);
@@ -350,7 +352,6 @@ function createBot(ctx) {
       await call('setMyCommands', { commands: [
         { command: 'start', description: 'Menyuni ochish' },
         { command: 'help', description: 'Yordam' },
-        { command: 'chiqish', description: 'Boshqa kod bilan kirish' },
       ] }).catch(() => {});
       const me = await call('getMe');
       console.log(`Bot ishga tushdi: @${me.username}`);
