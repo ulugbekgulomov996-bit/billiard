@@ -235,7 +235,7 @@
     $('students').innerHTML = list.map((x) => `
       <li data-sid="${esc(x.id)}"><span class="av" aria-hidden="true">${esc(ini(x))}</span>
         <span class="nm" title="${esc(x.lastName)} ${esc(x.firstName)}">${esc(x.lastName)} ${esc(x.firstName)}</span>
-        <span class="scode">${esc(x.code)}</span>
+        ${x.tg ? '<span class="tgb" title="Telegram botga ulangan">🤖</span>' : ''}<span class="scode">${esc(x.code)}</span>
         <button class="ib" data-codeedit title="Kodni o'zgartirish" aria-label="Kodni o'zgartirish">✎</button><button class="ib del" data-sdel title="O'chirish" aria-label="O'chirish">🗑</button></li>`).join('')
       || (students.length ? '<li class="mute">Topilmadi</li>' : '<li class="mute">Hali o\'quvchi yo\'q. «＋ O\'quvchi qo\'shish» ni bosing.</li>');
     if (!students.length) $('stadd').open = true;

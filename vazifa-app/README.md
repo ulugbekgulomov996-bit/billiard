@@ -17,6 +17,24 @@ Qo'shimcha imkoniyatlar:
 - Kodni **Yopish**: muddat tugagach, bu kod bo'yicha boshqa topshiriq qabul qilinmaydi.
 - Rasmlarni faqat admin ko'ra oladi.
 
+## Telegram bot
+
+O'quvchilar vazifa va testni Telegram bot orqali ham topshira oladi. Bot sayt bilan bir xil ma'lumotlardan foydalanadi, shuning uchun hamma natija admin panelda bir joyda ko'rinadi.
+
+1. Telegram'da @BotFather ga `/newbot` yuboring, nom va manzil bering va token oling. Tokenni hech kimga yubormang.
+2. Render → xizmat → Environment bo'limida `TELEGRAM_BOT_TOKEN` o'zgaruvchisini qo'shing va qiymatiga tokenni qo'ying. Saqlang, sayt qayta ishga tushadi.
+3. Bot o'zini avtomatik sozlaydi: webhook manzili Render'ning `RENDER_EXTERNAL_URL` qiymatidan olinadi. Boshqa joyda ishlatsangiz, `PUBLIC_URL` ni yozing, masalan `https://vazifa.example.uz`.
+
+**O'quvchi uchun:** botga `/start` yuboradi va shaxsiy kodini yozadi, masalan `147`. Shundan keyin pastda menyu chiqadi:
+- 📥 Vazifa yuborish: vazifani tanlaydi, rasmlarni (5 tagacha) va javoblarni yuboradi, so'ng «✅ Yuborish» ni bosadi.
+- 📝 Test topshirish: testni tanlaydi, javoblarni yozadi va tasdiqlaydi. Natija va xato savollar darhol chiqadi.
+- 📋 Vazifalarim va 📊 Natijalarim: topshirilgan ishlar, baholar va izohlar.
+- 🎥 Jonli dars va 🎬 Dars yozuvlari.
+
+`/chiqish` buyrug'i botdan chiqaradi. Admin panelning «O'quvchilar» ro'yxatida botga ulangan o'quvchi yonida 🤖 belgisi turadi. «Kodni o'zgartirish» tugmasi bosilsa, o'quvchi botdan ham chiqariladi.
+
+Bepul Render tarifida sayt 15 daqiqa ishlatilmasa uxlab qoladi. Shunda bot birinchi xabarga 30–60 soniyada javob beradi, keyingi xabarlarga tez javob beradi.
+
 ## Ishga tushirish
 
 ```bash

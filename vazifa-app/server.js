@@ -9,6 +9,7 @@ const os = require('os');
 const path = require('path');
 const { createStore, contentType } = require('./storage');
 const { parseAnswers } = require('./public/answers.js');
+const { createBot } = require('./bot');
 
 const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
@@ -154,6 +155,41 @@ const hwResult = (c, s) => (s.answers ? {
   ...(c && c.key && s.total ? { correct: s.correct, total: s.total, percent: Math.round((s.correct / s.total) * 100), ...review(c, s.answers) } : {}),
 } : {});
 
+// Vazifani saqlash (sayt ham, Telegram bot ham shundan foydalanadi). files: [{ filename, path }]
+async function saveSubmission({ c, who, files, hw, via }) {
+  const done = [];
+  try {
+    for (const f of files) { await store.putFile(f.filename, f.path); done.push(f.filename); }
+  } catch (e) {
+    console.error(e);
+    store.removeFiles(done).catch(() => {});
+    return { status: 500, error: /size|large|exceed/i.test(e.message)
+      ? 'Rasm saqlash joyi uchun juda katta. Kichikroq rasm yuboring'
+      : 'Rasmni saqlab bo\'lmadi. Qayta urinib ko\'ring' };
+  }
+  const { firstName, lastName, studentId } = who;
+  const sub = {
+    id: crypto.randomUUID(),
+    code: c.code,
+    firstName,
+    lastName,
+    ...(studentId ? { studentId } : {}),
+    images: files.map((f) => f.filename),
+    ...(hw || {}),
+    ...(via ? { via } : {}),
+    createdAt: new Date().toISOString(),
+    grade: '',
+    comment: '',
+  };
+  db.submissions.push(sub);
+  try { await save(); } catch (e) {
+    db.submissions = db.submissions.filter((x) => x !== sub);
+    store.removeFiles(sub.images).catch(() => {});
+    throw e;
+  }
+  return { sub, ...hwResult(c, sub) };
+}
+
 // O'quvchi: vazifa yuborish
 app.post('/api/submit', (req, res) => {
   upload.array('images', 5)(req, res, (err) => {
@@ -171,39 +207,13 @@ app.post('/api/submit', (req, res) => {
     const c = db.codes.find((x) => x.code === code);
     if (!isOpen(c)) return fail(400, closedMsg(c, 'Vazifa'));
     if (who.error) return fail(rosterOn() ? 401 : 400, who.error);
-    const { firstName, lastName, studentId } = who;
     const hw = checkHw(c, req.body.answers);
     if (!files.length && !hw) return fail(400, 'Kamida bitta rasm joylang yoki javoblarni yozing');
     h(async () => {
-      const done = [];
-      try {
-        for (const f of files) { await store.putFile(f.filename, f.path); done.push(f.filename); }
-      } catch (e) {
-        console.error(e);
-        store.removeFiles(done).catch(() => {});
-        return fail(500, /size|large|exceed/i.test(e.message)
-          ? 'Rasm saqlash joyi uchun juda katta. Kichikroq rasm yuboring'
-          : 'Rasmni saqlab bo\'lmadi. Qayta urinib ko\'ring');
-      }
+      const r = await saveSubmission({ c, who, files, hw });
+      if (r.error) return fail(r.status, r.error);
       cleanup();
-      const sub = {
-        id: crypto.randomUUID(),
-        code,
-        firstName,
-        lastName,
-        ...(studentId ? { studentId } : {}),
-        images: files.map((f) => f.filename),
-        ...(hw || {}),
-        createdAt: new Date().toISOString(),
-        grade: '',
-        comment: '',
-      };
-      db.submissions.push(sub);
-      try { await save(); } catch (e) {
-        db.submissions = db.submissions.filter((x) => x !== sub);
-        store.removeFiles(sub.images).catch(() => {});
-        throw e;
-      }
+      const sub = r.sub;
       res.json({ ok: true, id: sub.id, ...hwResult(c, sub) });
     })(req, res);
   });
@@ -244,24 +254,31 @@ app.post('/api/test/submit', h(async (req, res) => {
   if (!isOpen(t)) return res.status(400).json({ error: t ? closedMsg(t, 'Test') : 'Bunday test kodi topilmadi' });
   const me = whoIs(req);
   if (me.error) return res.status(rosterOn() ? 401 : 400).json({ error: me.error });
-  const { firstName, lastName, studentId } = me;
-  const who = personKey(lastName, firstName);
-  if (db.results.some((r) => r.code === t.code && (studentId ? r.studentId === studentId : personKey(r.lastName, r.firstName) === who))) {
-    return res.status(409).json({ error: 'Siz bu testni allaqachon topshirgansiz. Qayta topshirish uchun o\'qituvchiga murojaat qiling' });
+  const r = await saveTestResult(t, me, req.body.answers);
+  if (r.error) return res.status(r.status).json({ error: r.error });
+  res.json(r.result);
+}));
+const takenTest = (t, { firstName, lastName, studentId }) => db.results.some((r) => r.code === t.code
+  && (studentId ? r.studentId === studentId : personKey(r.lastName, r.firstName) === personKey(lastName, firstName)));
+// Test natijasini saqlash (sayt va bot uchun umumiy)
+async function saveTestResult(t, who, rawAnswers, via) {
+  const { firstName, lastName, studentId } = who;
+  if (takenTest(t, who)) {
+    return { status: 409, error: 'Siz bu testni allaqachon topshirgansiz. Qayta topshirish uchun o\'qituvchiga murojaat qiling' };
   }
   const letters = 'ABCDEF'.slice(0, t.options);
   // Javoblar ro'yxat (["A","B",""]) yoki matn ("ABCDA", "1A 2B") ko'rinishida kelishi mumkin
-  const raw = Array.isArray(req.body.answers) ? req.body.answers : parseAnswers(req.body.answers).split('');
+  const raw = Array.isArray(rawAnswers) ? rawAnswers : parseAnswers(rawAnswers).split('');
   const answers = t.key.split('').map((_, i) => {
     const v = String(raw[i] || '').trim().toUpperCase();
     return v.length === 1 && letters.includes(v) ? v : '-';
   }).join('');
   const correct = answers.split('').filter((a, i) => a === t.key[i]).length;
-  const r = { id: crypto.randomUUID(), code: t.code, firstName, lastName, ...(studentId ? { studentId } : {}), answers, correct, total: t.key.length, createdAt: new Date().toISOString() };
+  const r = { id: crypto.randomUUID(), code: t.code, firstName, lastName, ...(studentId ? { studentId } : {}), answers, correct, total: t.key.length, ...(via ? { via } : {}), createdAt: new Date().toISOString() };
   db.results.push(r);
   try { await save(); } catch (e) { db.results = db.results.filter((x) => x !== r); throw e; }
-  res.json({ correct, total: r.total, percent: Math.round((correct / r.total) * 100), ...review(t, answers) });
-}));
+  return { result: { correct, total: r.total, percent: Math.round((correct / r.total) * 100), ...review(t, answers) } };
+}
 
 // O'quvchi: kirish / chiqish
 app.get('/api/student/me', (req, res) => {
@@ -283,10 +300,8 @@ app.post('/api/student/login', (req, res) => {
   res.setHeader('Set-Cookie', `stu=${encodeURIComponent(st.id + '.' + sig)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${180 * 86400}`);
   res.json({ firstName: st.firstName, lastName: st.lastName, code: st.code });
 });
-// Shaxsiy kabinet: o'quvchining vazifalari, testlari, baholari
-app.get('/api/student/cabinet', (req, res) => {
-  const st = getStudent(req);
-  if (!st) return res.status(401).json({ error: 'Avval shaxsiy kodingiz bilan kiring' });
+// O'quvchining vazifalari, testlari va baholari (sayt kabineti va bot uchun)
+function cabinetFor(st) {
   const mine = (x) => x.studentId === st.id || (!x.studentId && personKey(x.lastName, x.firstName) === personKey(st.lastName, st.firstName));
   const subs = db.submissions.filter(mine);
   const res2 = db.results.filter(mine);
@@ -308,7 +323,13 @@ app.get('/api/student/cabinet', (req, res) => {
       };
     })
     .sort((a, b) => (b.open - a.open) || (a.deadline || '9').localeCompare(b.deadline || '9'));
-  res.json({ student: { firstName: st.firstName, lastName: st.lastName, code: st.code }, assignments, tests });
+  return { student: { firstName: st.firstName, lastName: st.lastName, code: st.code }, assignments, tests };
+}
+// Shaxsiy kabinet
+app.get('/api/student/cabinet', (req, res) => {
+  const st = getStudent(req);
+  if (!st) return res.status(401).json({ error: 'Avval shaxsiy kodingiz bilan kiring' });
+  res.json(cabinetFor(st));
 });
 app.post('/api/student/logout', (req, res) => {
   res.setHeader('Set-Cookie', 'stu=; HttpOnly; Path=/; Max-Age=0');
@@ -381,7 +402,10 @@ app.patch('/api/admin/codes/:code', requireAdmin, h(async (req, res) => {
 }));
 
 // O'quvchilar ro'yxati
-app.get('/api/admin/students', requireAdmin, (req, res) => res.json(db.students));
+app.get('/api/admin/students', requireAdmin, (req, res) => {
+  const linked = new Set(Object.values(db.tgLinks || {}));
+  res.json(db.students.map((s) => (linked.has(s.id) ? { ...s, tg: true } : s)));
+});
 app.post('/api/admin/students', requireAdmin, h(async (req, res) => {
   // Har qatorda bitta o'quvchi: "Familiya Ism" (ism bir necha so'z bo'lishi mumkin)
   const lines = String(req.body.lines || '').split(/\r?\n/).map((l) => clean(l.replace(/^\s*\d+[.)]?\s*/, ''), 120)).filter(Boolean);
@@ -651,6 +675,21 @@ app.get('/api/admin/export.xlsx', requireAdmin, h(async (req, res) => {
   res.end();
 }));
 
+// ---------- Telegram bot ----------
+const SITE_URL = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').trim();
+const bot = createBot({
+  secret: SECRET, getDb: () => db, save, isOpen, closedMsg, parseAnswers, checkHw, saveSubmission,
+  saveTestResult, takenTest, cabinetFor, IMAGE_EXT, tmpDir: TMP_DIR, siteUrl: SITE_URL,
+});
+if (bot) {
+  app.post(bot.path, (req, res) => {
+    const got = String(req.headers['x-telegram-bot-api-secret-token'] || '');
+    if (got.length !== bot.secret.length || !crypto.timingSafeEqual(Buffer.from(got), Buffer.from(bot.secret))) return res.sendStatus(403);
+    res.sendStatus(200);
+    bot.handle(req.body || {});
+  });
+}
+
 app.get('/admin', (req, res) => { noCache(res); res.sendFile(path.join(__dirname, 'public', 'admin.html')); });
 app.get(['/kabinet', '/cabinet'], (req, res) => { noCache(res); res.sendFile(path.join(__dirname, 'public', 'index.html')); });
 app.get(['/qollanma', '/yordam'], (req, res) => { noCache(res); res.sendFile(path.join(__dirname, 'public', 'qollanma.html')); });
@@ -664,9 +703,11 @@ app.get(['/qollanma', '/yordam'], (req, res) => { noCache(res); res.sendFile(pat
   db.results = db.results || [];
   db.students = db.students || [];
   db.settings = db.settings || {};
+  db.tgLinks = db.tgLinks || {};
   app.listen(PORT, () => {
     console.log(`Vazifa ilovasi: http://localhost:${PORT}  (admin: /admin)`);
     console.log(`Ma'lumotlar saqlanadi: ${store.kind}. Kodlar: ${db.codes.length}, topshiriqlar: ${db.submissions.length}`);
+    if (bot) bot.setup(SITE_URL).catch((e) => console.error('Bot sozlanmadi:', e.message));
     if (!process.env.ADMIN_PASSWORD) console.log('DIQQAT: ADMIN_PASSWORD o\'rnatilmagan, vaqtinchalik parol "admin123"');
   });
 })().catch((e) => { console.error('Ishga tushmadi:', e.message); process.exit(1); });
