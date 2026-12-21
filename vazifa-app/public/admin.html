@@ -112,6 +112,18 @@
       </form>
       <ul id="tests" class="codes"></ul>
     </section>
+    <section class="card" id="chcard">
+      <h2>📢 Natijalarni kanalga yuborish</h2>
+      <p class="mute">Test yoki kalitli vazifaning muddati tugashi bilan bot natijalar reytingini va to'g'ri javoblarni kanalga yuboradi. Avval botni (@vazifanitekshiring_bot) kanalga <b>admin</b> qilib qo'shing.</p>
+      <form id="chf">
+        <label for="chname">Kanal</label>
+        <input id="chname" placeholder="@kanal_nomi yoki https://t.me/kanal_nomi">
+        <label class="check"><input id="chauto" type="checkbox"> <span>Muddat tugashi bilan natijalarni <b>avtomatik</b> yuborish</span></label>
+        <div class="row2"><button type="submit">Saqlash</button><button type="button" class="ghost" id="chtest">Sinov xabari</button></div>
+        <div id="chmsg" class="msg hidden"></div>
+        <div id="cherr" class="msg err hidden"></div>
+      </form>
+    </section>
     </div>
     <div class="col">
     <section class="card" id="rescard">
@@ -309,6 +321,15 @@
     const gaps = k.split('').map((x, i) => (x === '-' ? i + 1 : 0)).filter(Boolean);
     $('tkeyinfo').textContent = `${k.length} ta savol` + (k.length ? ': ' + k.replace(/(.{5})/g, '$1 ').trim() : '') + (gaps.length ? ` · javobi yo'q: ${gaps.slice(0, 10).join(', ')}` : '');
   });
+  const postLine = (x) => (x.postedAt ? `<div class="mute">📢 Kanalga yuborilgan: ${esc(fmtDT(x.postedAt))}</div>` : '');
+  // Natijani kanalga qo'lda yuborish (testlar va kalitli vazifalar)
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-post]'); if (!b) return;
+    if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'Yuborilsinmi?'; return; }
+    b.disabled = true; b.textContent = 'Yuborilmoqda…';
+    try { await api('/api/admin/' + b.dataset.post + '/' + encodeURIComponent(b.dataset.pcode) + '/post', { method: 'POST' }); load(); }
+    catch (err) { if (err.message !== 'auth') { alert(err.message); load(); } }
+  });
   function renderTests() {
     const sel = $('rtest'), cur = sel.value;
     sel.innerHTML = tests.length ? tests.slice().reverse().map((t) => `<option value="${esc(t.code)}">${esc(t.code)} — ${esc(t.title)}</option>`).join('') : '<option value="">— test yo\'q —</option>';
@@ -316,8 +337,8 @@
     $('tests').innerHTML = tests.length ? tests.slice().reverse().map((t) => `
       <li data-kind="tests" data-code="${esc(t.code)}" data-dl="${esc(t.deadline || '')}"><div><b>${esc(t.code)}</b> ${pill(t)}
         <div class="mute">${esc(t.title)} · ${t.key.length} savol · ${t.count} ta natija</div>${dlLine(t)}
-        <div class="key">Kalit: ${esc(t.key.replace(/(.{5})/g, '$1 ').trim())}</div></div>
-        <div class="acts"><button class="ghost" data-tres="${esc(t.code)}">Natijalar</button><button class="ghost" data-dledit>Muddat</button>
+        <div class="key">Kalit: ${esc(t.key.replace(/(.{5})/g, '$1 ').trim())}</div>${postLine(t)}</div>
+        <div class="acts"><button class="ghost" data-tres="${esc(t.code)}">Natijalar</button><button class="ghost" data-post="tests" data-pcode="${esc(t.code)}">📢 Kanalga</button><button class="ghost" data-dledit>Muddat</button>
         <button class="ghost" data-ttoggle="${esc(t.code)}" data-active="${t.active}">${t.active ? 'Yopish' : 'Ochish'}</button></div></li>`).join('')
       : '<li class="mute">Hali test yo\'q.</li>';
   }
@@ -391,6 +412,9 @@
     [codes, subs, lessons, st, tests, results] = await Promise.all([api('/api/admin/codes'), api('/api/admin/submissions'), api('/api/admin/lessons'), api('/api/admin/settings'), api('/api/admin/tests'), api('/api/admin/results'), api('/api/admin/students').then((x) => { students = x; })]);
     renderStudents(); renderCodes(); renderRows(); renderLessons(); renderTests(); renderResults(); renderKpis();
     $('lvurl').value = st.liveUrl || ''; $('lvnote').value = st.liveNote || ''; $('lvon').checked = Boolean(st.liveOn);
+    if (document.activeElement !== $('chname')) $('chname').value = st.channel || '';
+    $('chauto').checked = Boolean(st.autoPost);
+    $('cherr').textContent = st.postError ? 'Oxirgi xato: ' + st.postError : ''; $('cherr').classList.toggle('hidden', !st.postError);
   }
 
   let chosen = false;
@@ -406,8 +430,8 @@
     $('codes').innerHTML = codes.length ? codes.slice().reverse().map((c) => `
       <li data-kind="codes" data-code="${esc(c.code)}" data-dl="${esc(c.deadline || '')}"><div><b>${esc(c.code)}</b> ${pill(c)}
         <div class="mute">${esc(c.title)} · ${c.count} ta topshiriq</div>${dlLine(c)}
-        ${c.key ? `<div class="key">Kalit: ${esc(c.key.replace(/(.{5})/g, '$1 ').trim())}</div>` : ''}</div>
-        <div class="acts"><button class="ghost" data-keyedit data-key="${esc(c.key || '')}">Kalit</button><button class="ghost" data-dledit>Muddat</button>
+        ${c.key ? `<div class="key">Kalit: ${esc(c.key.replace(/(.{5})/g, '$1 ').trim())}</div>${postLine(c)}` : ''}</div>
+        <div class="acts"><button class="ghost" data-keyedit data-key="${esc(c.key || '')}">Kalit</button>${c.key ? `<button class="ghost" data-post="codes" data-pcode="${esc(c.code)}">📢 Kanalga</button>` : ''}<button class="ghost" data-dledit>Muddat</button>
         <button class="ghost" data-toggle="${esc(c.code)}" data-active="${c.active}">${c.active ? 'Yopish' : 'Ochish'}</button></div></li>`).join('')
       : '<li class="mute">Hali kod yo\'q. Yuqorida yarating.</li>';
   }
@@ -518,6 +542,21 @@
     } catch (err) { if (err.message !== 'auth') flash($('lvmsg'), err.message); }
   });
   $('lvon').addEventListener('change', () => $('lvf').requestSubmit());
+  $('chf').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const r = await api('/api/admin/settings', { method: 'PATCH', body: JSON.stringify({ channel: $('chname').value, autoPost: $('chauto').checked }) });
+      $('chname').value = r.channel || '';
+      flash($('chmsg'), 'Saqlandi', true);
+    } catch (err) { if (err.message !== 'auth') flash($('chmsg'), err.message); }
+  });
+  $('chtest').addEventListener('click', async () => {
+    try {
+      await api('/api/admin/settings', { method: 'PATCH', body: JSON.stringify({ channel: $('chname').value }) });
+      await api('/api/admin/channel/test', { method: 'POST' });
+      flash($('chmsg'), 'Sinov xabari kanalga yuborildi ✓', true);
+    } catch (err) { if (err.message !== 'auth') flash($('chmsg'), err.message); }
+  });
   $('lsdate').value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   $('lsf').addEventListener('submit', async (e) => {
     e.preventDefault();

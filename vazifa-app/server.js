@@ -118,6 +118,12 @@ const upload = multer({
 
 const app = express();
 app.use(express.json());
+// Har qanday so'rov (sayt yoki bot) kelganda muddati tugagan natijalarni kanalga yuborishni tekshirish
+let lastAuto = 0;
+app.use((req, res, next) => {
+  if (Date.now() - lastAuto > 30000) { lastAuto = Date.now(); setImmediate(() => autoPost().catch(() => {})); }
+  next();
+});
 // HTML va service worker har safar yangidan tekshiriladi: yangilanish darhol ko'rinadi
 const noCache = (res) => res.setHeader('Cache-Control', 'no-cache, must-revalidate');
 app.use(express.static(path.join(__dirname, 'public'), {
@@ -384,6 +390,7 @@ app.patch('/api/admin/codes/:code', requireAdmin, h(async (req, res) => {
   if (req.body.deadline !== undefined) {
     const d = parseDeadline(req.body.deadline);
     if (d === null) return res.status(400).json({ error: 'Muddat noto\'g\'ri' });
+    if (d !== c.deadline) delete c.postedAt;
     c.deadline = d;
   }
   if (req.body.key !== undefined) {
@@ -500,6 +507,7 @@ app.patch('/api/admin/tests/:code', requireAdmin, h(async (req, res) => {
   if (req.body.deadline !== undefined) {
     const d = parseDeadline(req.body.deadline);
     if (d === null) return res.status(400).json({ error: 'Muddat noto\'g\'ri' });
+    if (d !== t.deadline) delete t.postedAt;
     t.deadline = d;
   }
   await save();
@@ -570,6 +578,15 @@ app.patch('/api/admin/settings', requireAdmin, h(async (req, res) => {
   }
   if (req.body.liveNote !== undefined) st.liveNote = clean(req.body.liveNote, 120);
   if (typeof req.body.liveOn === 'boolean') st.liveOn = req.body.liveOn;
+  if (req.body.channel !== undefined) {
+    const ch = cleanChannel(req.body.channel);
+    if (ch === null) return res.status(400).json({ error: 'Kanalni @kanal_nomi yoki https://t.me/kanal_nomi ko\'rinishida yozing' });
+    st.channel = ch;
+  }
+  if (typeof req.body.autoPost === 'boolean') {
+    if (req.body.autoPost && !st.autoPost) st.autoPostSince = new Date().toISOString();
+    st.autoPost = req.body.autoPost;
+  }
   await save();
   res.json(st);
 }));
@@ -697,6 +714,107 @@ if (bot) {
   });
 }
 
+// ---------- Natijalarni Telegram kanalga yuborish ----------
+// "@kanal", "https://t.me/kanal" yoki "-100123..." (yopiq kanal ID si)
+function cleanChannel(v) {
+  const x = String(v || '').trim();
+  if (!x) return '';
+  if (/^-?\d{5,20}$/.test(x)) return x;
+  const m = /^(?:https?:\/\/)?(?:t\.me\/|telegram\.me\/)?@?([A-Za-z][A-Za-z0-9_]{3,31})\/?$/.exec(x);
+  return m ? '@' + m[1] : null;
+}
+const escH = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// Har bir o'quvchining eng oxirgi natijasi (vazifa) yoki yagona natijasi (test)
+function latestPer(items) {
+  const m = new Map();
+  items.slice().sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    .forEach((x) => m.set(x.studentId || personKey(x.lastName, x.firstName), x));
+  return [...m.values()];
+}
+function resultsPost(kind, item) {
+  const rows = kind === 'test'
+    ? latestPer(db.results.filter((r) => r.code === item.code))
+    : latestPer(db.submissions.filter((x) => x.code === item.code && x.total));
+  rows.sort((a, b) => b.correct / b.total - a.correct / a.total || a.lastName.localeCompare(b.lastName));
+  const total = item.key.length;
+  const avg = rows.length ? Math.round(rows.reduce((sum, r) => sum + r.correct / r.total, 0) / rows.length * 100) : 0;
+  const head = `📊 <b>${escH(item.title || item.code)}</b> — ${kind === 'test' ? 'test' : 'vazifa'} natijalari\n`
+    + `📝 ${total} ta savol · 👥 ${rows.length} ta o'quvchi${rows.length ? ` · o'rtacha ${avg}%` : ''}`;
+  const lines = [];
+  let place = 0, prev = null;
+  rows.forEach((r, i) => {
+    const score = r.correct / r.total;
+    if (score !== prev) { place = i + 1; prev = score; }
+    const medal = ['🥇', '🥈', '🥉'][place - 1] || `${place}.`;
+    lines.push(`${medal} ${escH(r.lastName)} ${escH(r.firstName)} — <b>${r.correct}/${r.total}</b> (${Math.round(score * 100)}%)`);
+  });
+  const missing = db.students.length ? db.students.length - rows.filter((r) => !r.studentId || db.students.some((st) => st.id === r.studentId)).length : 0;
+  const tail = (missing > 0 ? `\n⏳ Topshirmaganlar: ${missing} ta` : '')
+    + `\n\n✅ To'g'ri javoblar:\n<code>${escH(item.key.replace(/(.{5})/g, '$1 ').trim())}</code>\n\nMS INTENSIV · @ulugbekkimyoo`;
+  // Telegram xabari 4096 belgidan oshmasin — kerak bo'lsa bir nechta xabarga bo'linadi
+  const parts = [];
+  let cur = head + '\n\n';
+  for (const l of lines.length ? lines : ['Hali hech kim topshirmagan.']) {
+    if ((cur + l + '\n').length > 3800) { parts.push(cur.trimEnd()); cur = ''; }
+    cur += l + '\n';
+  }
+  if ((cur + tail).length > 4000) { parts.push(cur.trimEnd()); cur = ''; }
+  parts.push((cur + tail).trim());
+  return parts;
+}
+async function postResults(kind, item) {
+  if (!bot) throw Object.assign(new Error('no bot'), { user: 'Telegram bot ulanmagan (Render\'da TELEGRAM_BOT_TOKEN yo\'q)' });
+  const ch = db.settings.channel;
+  if (!ch) throw Object.assign(new Error('no channel'), { user: 'Avval kanal manzilini yozib saqlang' });
+  for (const text of resultsPost(kind, item)) await bot.sendTo(ch, text);
+  item.postedAt = new Date().toISOString();
+  await save();
+}
+// Muddat tugashi bilan avtomatik yuborish (server uyg'oq paytida har daqiqada tekshiriladi)
+const postTried = new Map();
+let posting = false;
+async function autoPost() {
+  const st = db.settings;
+  if (posting || !bot || !st.autoPost || !st.channel) return;
+  posting = true;
+  try {
+    const now = Date.now();
+    const due = (x) => x.deadline && !x.postedAt && Date.parse(x.deadline) <= now
+      && Date.parse(x.deadline) >= Date.parse(st.autoPostSince || 0) && now - (postTried.get(x.code) || 0) > 10 * 60000;
+    const list = [...db.tests.filter(due).map((t) => ['test', t]), ...db.codes.filter((c) => c.key && due(c)).map((c) => ['hw', c])];
+    for (const [kind, item] of list) {
+      postTried.set(item.code, now);
+      try {
+        await postResults(kind, item);
+        delete st.postError;
+        console.log('Kanalga yuborildi:', item.code);
+      } catch (e) {
+        st.postError = `${item.code}: ${e.user || e.message}`;
+        console.error('Kanalga yuborilmadi:', item.code, e.message);
+        save().catch(() => {});
+      }
+    }
+  } finally { posting = false; }
+}
+const postRoute = (kind) => h(async (req, res) => {
+  const list = kind === 'test' ? db.tests : db.codes;
+  const item = list.find((x) => x.code === norm(req.params.code));
+  if (!item) return res.status(404).json({ error: 'Topilmadi' });
+  if (!item.key) return res.status(400).json({ error: 'Bu vazifada javob kaliti yo\'q, natijani hisoblab bo\'lmaydi' });
+  try { await postResults(kind, item); } catch (e) { if (e.user) return res.status(400).json({ error: e.user }); throw e; }
+  res.json({ ok: true, postedAt: item.postedAt });
+});
+app.post('/api/admin/tests/:code/post', requireAdmin, postRoute('test'));
+app.post('/api/admin/codes/:code/post', requireAdmin, postRoute('hw'));
+app.post('/api/admin/channel/test', requireAdmin, h(async (req, res) => {
+  try {
+    if (!bot) return res.status(400).json({ error: 'Telegram bot ulanmagan (Render\'da TELEGRAM_BOT_TOKEN yo\'q)' });
+    if (!db.settings.channel) return res.status(400).json({ error: 'Avval kanal manzilini yozib saqlang' });
+    await bot.sendTo(db.settings.channel, '✅ Sinov xabari: bot natijalarni shu kanalga yubora oladi.');
+  } catch (e) { if (e.user) return res.status(400).json({ error: e.user }); throw e; }
+  res.json({ ok: true });
+}));
+
 app.get('/admin', (req, res) => { noCache(res); res.sendFile(path.join(__dirname, 'public', 'admin.html')); });
 app.get(['/kabinet', '/cabinet'], (req, res) => { noCache(res); res.sendFile(path.join(__dirname, 'public', 'index.html')); });
 app.get(['/qollanma', '/yordam'], (req, res) => { noCache(res); res.sendFile(path.join(__dirname, 'public', 'qollanma.html')); });
@@ -715,6 +833,7 @@ app.get(['/qollanma', '/yordam'], (req, res) => { noCache(res); res.sendFile(pat
     console.log(`Vazifa ilovasi: http://localhost:${PORT}  (admin: /admin)`);
     console.log(`Ma'lumotlar saqlanadi: ${store.kind}. Kodlar: ${db.codes.length}, topshiriqlar: ${db.submissions.length}`);
     if (bot) bot.setup(SITE_URL).catch((e) => console.error('Bot sozlanmadi:', e.message));
+    setInterval(() => autoPost().catch(() => {}), 60000);
     if (!process.env.ADMIN_PASSWORD) console.log('DIQQAT: ADMIN_PASSWORD o\'rnatilmagan, vaqtinchalik parol "admin123"');
   });
 })().catch((e) => { console.error('Ishga tushmadi:', e.message); process.exit(1); });

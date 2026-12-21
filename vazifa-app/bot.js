@@ -343,6 +343,17 @@ function createBot(ctx) {
 
   return {
     path: '/tg/webhook',
+    // Kanal yoki guruhga xabar yuborish (natijalar uchun)
+    async sendTo(chatId, text) {
+      try {
+        return await call('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true });
+      } catch (e) {
+        if (/chat not found|not enough rights|not a member|have no rights|kicked|CHAT_WRITE_FORBIDDEN|need administrator/i.test(e.message)) {
+          throw Object.assign(new Error(e.message), { user: 'Kanal topilmadi yoki bot kanalga admin qilinmagan. Botni kanalga admin qilib qo\'shing («Xabar yuborish» huquqi bilan).' });
+        }
+        throw e;
+      }
+    },
     secret,
     handle,
     // Webhook manzilini Telegram'ga aytish (Render'da RENDER_EXTERNAL_URL avtomatik bor)

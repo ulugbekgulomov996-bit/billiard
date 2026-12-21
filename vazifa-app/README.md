@@ -33,6 +33,15 @@ O'quvchilar vazifa va testni Telegram bot orqali ham topshira oladi. Bot sayt bi
 
 Bitta kod bilan botga faqat bitta Telegram akkaunt kira oladi: boshqa odam shu kodni yozsa, bot uni kiritmaydi. O'quvchi botdan o'zi chiqa olmaydi. Admin panelning «O'quvchilar» ro'yxatida botga ulangan o'quvchi yonida 🤖 tugmasi turadi. Uni bosib tasdiqlasangiz, o'quvchi botdan uziladi va yangi telefondan qayta kira oladi. «Kodni o'zgartirish» tugmasi ham o'quvchini botdan chiqaradi.
 
+**Natijalarni kanalga yuborish.** Avval botni Telegram kanalingizga **admin** qilib qo'shing va unga «Xabar yuborish» huquqini bering. Keyin admin panelda **Testlar → 📢 Natijalarni kanalga yuborish** bo'limini oching:
+1. Kanal manzilini yozing, masalan `@ulugbekkimyoo`.
+2. «Avtomatik yuborish» belgisini qo'ying va saqlang.
+3. «Sinov xabari» tugmasi bilan bot kanalga yoza olishini tekshiring.
+
+Shundan keyin har bir test va javob kaliti bor vazifaning muddati tugashi bilan bot kanalga natijalar reytingini (🥇🥈🥉), o'rtacha foizni, topshirmaganlar sonini va to'g'ri javoblarni yuboradi. Bir test uchun natija bir marta yuboriladi. Muddat o'zgartirilsa, natija yangi muddatda qayta yuboriladi. Avtomatik yuborish yoqilishidan oldin tugagan testlar yuborilmaydi. Ularni va istalgan boshqa test yoki vazifani «📢 Kanalga» tugmasi bilan qo'lda yuborish mumkin.
+
+Bepul Render'da sayt uxlab yotgan bo'lsa, natija sayt uyg'ongach yuboriladi, ya'ni birinchi kirish yoki botga yozilgan birinchi xabardan keyin.
+
 Bepul Render tarifida sayt 15 daqiqa ishlatilmasa uxlab qoladi. Shunda bot birinchi xabarga 30–60 soniyada javob beradi, keyingi xabarlarga tez javob beradi.
 
 ## Ishga tushirish
